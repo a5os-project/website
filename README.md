@@ -21,13 +21,15 @@ The first build encodes every image and takes about a minute. Later builds
 reuse the cache and finish in seconds.
 
 After a build, run the browser checks. They serve `dist/` on a loopback port
-and cover the number keys, day and dusk, the shortcut viewer, copy buttons, the
-archive page, the page without JavaScript and layouts from 320 to 2560 pixels
-wide. `SCREENSHOTS` sets an optional folder for captures.
+and cover the number keys, scroll effects, day and dusk, the shortcut viewer,
+copy buttons, the archive page, the page without JavaScript and layouts from 320
+to 2560 pixels wide. `SCREENSHOTS` sets an optional folder for captures.
 
 ```sh
 SCREENSHOTS=/tmp/a5os-site agent-playwright tests/site.py
 ```
+
+Set `SHARD=1/3`, `2/3` and `3/3` in separate shells to split the checks.
 
 ## Change the content
 
@@ -41,9 +43,11 @@ SCREENSHOTS=/tmp/a5os-site agent-playwright tests/site.py
 | Install steps                    | `src/components/Install.astro` |
 | Update channels and source links | `src/data/archive.ts`          |
 | Colors and layout                | `src/styles/global.css`        |
+| Opening and scroll effects       | `src/styles/motion.css`        |
 
-Screenshots, wallpapers and icons come from the A5OS repository. Refresh them
-with a path to your checkout.
+Screenshots, wallpapers and icons come from the A5OS repository. Run
+`make sources` there first to fetch the app icons. Then refresh them with a path
+to your checkout.
 
 ```sh
 pnpm sync ../../a5os

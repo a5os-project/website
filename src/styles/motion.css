@@ -1,0 +1,549 @@
+/* Scrolling moves between workspaces the way the desktop does. All of this is
+   decoration. Every workspace comes to rest in the layout from global.css, which
+   is also what you get with reduced motion, in print and in older browsers. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  /* When the page loads, the bar fills in and the text follows line by line. These
+     only set where things start, so nothing stays hidden if a script fails. */
+  body:has(.workspace) .bar > * {
+    animation: appear 600ms ease-out 100ms backwards;
+  }
+
+  .hero-text > *,
+  .hero-hint {
+    --order: 0;
+    animation: enter 800ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(250ms + var(--order) * 90ms)
+      backwards;
+  }
+
+  .hero-text > :nth-child(2) {
+    --order: 1;
+  }
+
+  .hero-text > :nth-child(3) {
+    --order: 2;
+  }
+
+  .hero-text > :nth-child(4) {
+    --order: 3;
+  }
+
+  .hero-hint {
+    --order: 6;
+  }
+
+  /* Press Super once the text is in place. */
+  .hero-text kbd {
+    animation: press 450ms ease-out 1.25s;
+  }
+
+  .hero-art img {
+    transition: opacity 500ms ease;
+  }
+
+  .hero-art img[data-late] {
+    opacity: 0;
+    transition: none;
+  }
+
+  /* Linked to the scroll position. A workspace is at 0% when it's about to
+     appear, 50% when it fills the screen and 100% once it has left. */
+  @supports (animation-timeline: view()) and (timeline-scope: --home) {
+    /* Lets the tabs in the top bar follow the workspaces. */
+    body {
+      timeline-scope: --home, --shortcuts, --apps, --agents, --install;
+    }
+
+    #home {
+      view-timeline-name: --workspace, --home;
+    }
+
+    #shortcuts {
+      view-timeline-name: --workspace, --shortcuts;
+    }
+
+    #apps {
+      view-timeline-name: --workspace, --apps;
+    }
+
+    #agents {
+      view-timeline-name: --workspace, --agents;
+    }
+
+    #install {
+      view-timeline-name: --workspace, --install;
+    }
+
+    /* Workspaces turn into cards while they move, as in the overview. Behind them
+       is the dusk wallpaper, dimmed. It stays in place, so the gap between two
+       cards lights up as it passes the horizon. */
+    main:has(> .workspace)::before {
+      content: '';
+      position: fixed;
+      z-index: -1;
+      inset: 0;
+      background: linear-gradient(#12101f, #4a2f49 28%, #b0605f 48%, #6d3a50 64%, #1d1730);
+    }
+
+    /* Keep the timeline in a variable. The build would otherwise fold it into the
+       animation shorthand, which browsers reject. */
+    .workspace {
+      --timeline: --workspace;
+      --card: 0.5rem 0.625rem round 1.25rem;
+      --open: 2.5rem 1.5rem round 2rem;
+      view-timeline-inset: var(--bar) 0;
+      /* The second one opens the workspace you land on when the page loads. */
+      animation:
+        card linear both,
+        open 1.1s cubic-bezier(0.3, 0, 0.1, 1) backwards;
+      animation-timeline: var(--timeline), auto;
+    }
+
+    /* The footer scrolls into view below the last one, so it stays put. */
+    #install {
+      animation-name: card-in, open;
+    }
+
+    .bar li a::after {
+      animation: tab linear both;
+      animation-timeline: var(--timeline);
+    }
+
+    .bar li:last-child a::after {
+      animation-name: tab-in;
+    }
+
+    /* The landscape is farther away than the text, so it moves less. */
+    .hero-art picture,
+    .agents-scene {
+      animation: landscape linear both;
+      animation-timeline: var(--timeline);
+    }
+
+    .hero-text {
+      animation: lift linear both;
+      animation-timeline: var(--timeline);
+    }
+
+    .hero-hint {
+      animation:
+        lift linear both,
+        enter 800ms cubic-bezier(0.2, 0.8, 0.2, 1) 790ms backwards;
+      animation-timeline: var(--timeline), auto;
+    }
+
+    .hero-art picture {
+      animation:
+        landscape linear both,
+        recede 1.7s cubic-bezier(0.2, 0.7, 0.1, 1) backwards;
+      animation-timeline: var(--timeline), auto;
+    }
+
+    /* Raise the preview like the lid of a laptop. */
+    .js .explorer-panels {
+      transform-origin: 50% 100%;
+      animation: lid linear both;
+      animation-timeline: var(--timeline);
+    }
+
+    /* Line up the installation steps on the way in. */
+    .steps li,
+    .changes {
+      --index: 2;
+      --start: -0.5rem;
+      animation: step linear both;
+      animation-timeline: var(--timeline);
+      animation-range: cover calc(14% + var(--index) * 5%) cover calc(38% + var(--index) * 5%);
+    }
+
+    .steps li:first-child {
+      --index: 0;
+    }
+
+    .steps li:nth-child(2) {
+      --index: 1;
+    }
+
+    @media (min-width: 48rem) {
+      .workspace {
+        --card: 2.5dvh 3vw round 1.75rem;
+        --open: 8dvh 9vw round 2.25rem;
+      }
+
+      .workspace > .wrap:not(.hero-text) {
+        animation: shrink linear both;
+        animation-timeline: var(--timeline);
+      }
+
+      #install > .wrap {
+        animation-name: shrink-in;
+      }
+
+      .steps li,
+      .changes {
+        --start: -5rem;
+      }
+    }
+
+    /* The apps are a long list on phones. Bring in each one as it appears. */
+    @media (max-width: 47.99rem) {
+      .window-row li {
+        --timeline: view();
+        animation: rise linear both;
+        animation-timeline: var(--timeline);
+        animation-range: entry 0% entry 50%;
+      }
+    }
+  }
+
+  /* Played on arrival. The page script marks the workspaces further down with
+     data-below and removes the mark once one fills half the screen. */
+
+  /* Press the keys in the list one after another. */
+  .workspace:not([data-below]) .explorer-list kbd {
+    animation: press 360ms ease-out calc(400ms + var(--index) * 70ms);
+  }
+
+  /* Spread a stack of windows into the grid, like the window overview. */
+  @media (min-width: 48rem) {
+    .windows {
+      container-type: inline-size;
+    }
+
+    .window-row .screenshot {
+      transition:
+        transform 700ms cubic-bezier(0.25, 1.1, 0.35, 1) calc(50ms + var(--index) * 30ms),
+        box-shadow 140ms ease;
+    }
+
+    .window-row :is(h3, p) {
+      transition: opacity 350ms ease calc(280ms + var(--index) * 30ms);
+    }
+
+    [data-below] .window-row .screenshot {
+      --left: calc(var(--before) * (100cqw - var(--gaps) * 1.75rem) + var(--index) * 1.75rem);
+      transform: translate(
+          calc(50cqw - var(--left) - 50%),
+          calc((0.5 - var(--row)) * (100% + 8rem))
+        )
+        rotate(var(--turn)) scale(0.9);
+      transition: none;
+    }
+
+    [data-below] .window-row :is(h3, p) {
+      opacity: 0;
+      transition: none;
+    }
+  }
+
+  /* Type the commands. */
+  .terminal dt code,
+  .steps .code code {
+    display: inline-block;
+    clip-path: inset(0);
+    transition: clip-path 420ms steps(24) calc(300ms + var(--index, 0) * 180ms);
+  }
+
+  .terminal dd {
+    transition: opacity 300ms ease calc(500ms + var(--index) * 180ms);
+  }
+
+  [data-below] .steps .code code {
+    clip-path: inset(0 100% 0 0);
+    transition: none;
+  }
+
+  /* Leave the prompts and a hint of the descriptions, so the terminal is never empty. */
+  [data-below] .terminal dt code {
+    clip-path: inset(0 calc(100% - 2ch) 0 0);
+    transition: none;
+  }
+
+  [data-below] .terminal dd {
+    opacity: 0.3;
+    transition: none;
+  }
+
+  /* Turn the lighthouse lamp once. Its position follows the cropped artwork. */
+  @media (min-width: 64rem) and (min-aspect-ratio: 1/1) {
+    .agents-scene {
+      container-type: size;
+    }
+
+    .lamp {
+      --width: max(100cqw, 100cqh * 16 / 9);
+      --height: calc(var(--width) * 9 / 16);
+      position: absolute;
+      top: calc((100cqh - var(--height)) * 0.5 + var(--height) * 0.34);
+      left: calc((100cqw - var(--width)) * 0.7 + var(--width) * 0.664);
+      mix-blend-mode: screen;
+    }
+
+    .lamp::before,
+    .lamp::after {
+      content: '';
+      position: absolute;
+      opacity: 0;
+    }
+
+    .lamp::before {
+      top: -12cqw;
+      width: 46cqw;
+      height: 24cqw;
+      background: conic-gradient(
+        from 80deg at 0 50%,
+        transparent,
+        rgb(255 236 196 / 0.9) 10deg,
+        transparent 20deg
+      );
+      mask-image: linear-gradient(to right, #000, transparent);
+      transform-origin: 0 50%;
+    }
+
+    .lamp::after {
+      inset: -16cqw;
+      background: radial-gradient(closest-side, rgb(255 244 214 / 0.95), transparent);
+    }
+
+    .workspace:not([data-below]) .lamp::before {
+      animation: beam 3.2s linear 450ms;
+    }
+
+    .workspace:not([data-below]) .lamp::after {
+      animation: flare 3.2s linear 450ms;
+    }
+  }
+}
+
+/* The missing end is the current scroll position, so scrolling right away works. */
+@keyframes open {
+  from {
+    clip-path: inset(var(--open));
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    translate: 0 1.25rem;
+  }
+}
+
+@keyframes recede {
+  from {
+    scale: 1.12;
+  }
+}
+
+@keyframes card {
+  0%,
+  28% {
+    clip-path: inset(var(--card));
+  }
+
+  49%,
+  51% {
+    clip-path: inset(0 0 round 0);
+  }
+
+  72%,
+  100% {
+    clip-path: inset(var(--card));
+  }
+}
+
+@keyframes card-in {
+  0%,
+  28% {
+    clip-path: inset(var(--card));
+  }
+
+  49%,
+  100% {
+    clip-path: inset(0 0 round 0);
+  }
+}
+
+@keyframes shrink {
+  0%,
+  28% {
+    scale: 0.92;
+  }
+
+  49%,
+  51% {
+    scale: 1;
+  }
+
+  72%,
+  100% {
+    scale: 0.92;
+  }
+}
+
+@keyframes shrink-in {
+  0%,
+  28% {
+    scale: 0.92;
+  }
+
+  49%,
+  100% {
+    scale: 1;
+  }
+}
+
+/* The line under one tab runs out on the right as the next grows from the left. */
+@keyframes tab {
+  0% {
+    scale: 0 1;
+    transform-origin: 0 50%;
+  }
+
+  49% {
+    scale: 1 1;
+    transform-origin: 0 50%;
+  }
+
+  51% {
+    scale: 1 1;
+    transform-origin: 100% 50%;
+  }
+
+  100% {
+    scale: 0 1;
+    transform-origin: 100% 50%;
+  }
+}
+
+@keyframes tab-in {
+  0% {
+    scale: 0 1;
+    transform-origin: 0 50%;
+  }
+
+  49%,
+  100% {
+    scale: 1 1;
+    transform-origin: 0 50%;
+  }
+}
+
+/* Grow by twice the distance it moves, so no edge shows. It moves less on the way
+   in to keep the bright sun away from the heading. */
+@keyframes landscape {
+  0% {
+    transform: translateY(-6%) scale(1.12);
+  }
+
+  49%,
+  51% {
+    transform: none;
+  }
+
+  100% {
+    transform: translateY(15%) scale(1.3);
+  }
+}
+
+@keyframes lift {
+  0%,
+  51% {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  85%,
+  100% {
+    opacity: 0;
+    translate: 0 -5rem;
+  }
+}
+
+@keyframes lid {
+  0%,
+  15% {
+    transform: perspective(70rem) rotateX(38deg);
+  }
+
+  49%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes step {
+  from {
+    opacity: 0;
+    translate: var(--start) 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0.2;
+    transform: translateY(3rem) scale(0.94);
+  }
+}
+
+@keyframes press {
+  40% {
+    border-color: var(--accent);
+    border-bottom-width: 1px;
+    background: var(--selected);
+    translate: 0 2px;
+  }
+}
+
+/* Seen from the side, a turning beam gets shorter, flashes and points the other way. */
+@keyframes beam {
+  0% {
+    opacity: 0;
+    transform: scaleX(1);
+    animation-timing-function: ease-in;
+  }
+
+  15% {
+    opacity: 1;
+    transform: scaleX(0.85);
+    animation-timing-function: ease-in-out;
+  }
+
+  50% {
+    opacity: 0.8;
+    transform: scaleX(-1);
+    animation-timing-function: ease-in-out;
+  }
+
+  85% {
+    opacity: 0.8;
+    transform: scaleX(0.85);
+    animation-timing-function: ease-out;
+  }
+
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes flare {
+  0%,
+  24%,
+  40%,
+  60%,
+  76%,
+  100% {
+    opacity: 0;
+  }
+
+  32%,
+  68% {
+    opacity: 1;
+  }
+}

@@ -4,7 +4,8 @@
     SCREENSHOTS=/tmp/a5os-site agent-playwright tests/site.py
 
 Serves dist/ on a random loopback port and blocks every other host. Set
-SITE_URL=https://a5os.dev to check the published site instead.
+SITE_URL=https://a5os.dev to check the published site instead. To split the
+checks over several processes, set SHARD to 1/3, 2/3 and 3/3.
 """
 import asyncio
 import functools
@@ -128,11 +129,29 @@ async def scrolling(browser, base):
         await until(page, f"Math.abs({bottom} - innerHeight) <= 1")
         await current(page, section)
 
+    async def swipe(*movements):
+        # A busy computer delays real input, so give each movement an exact time.
+        await page.evaluate("""movements => {
+            let time = performance.now();
+            for (const [pause, deltaY] of movements) {
+                const event = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true });
+                Object.defineProperty(event, 'timeStamp', { value: time += pause });
+                document.body.dispatchEvent(event);
+            }
+        }""", movements)
+
     # One notch, a trackpad swipe with momentum, then a large reverse movement.
     await page.mouse.wheel(0, 100)
     await aligned('shortcuts')
-    for delta in [8, 12, 16, 48, 80, 60, 35, 18, 9, 4]:
-        await page.mouse.wheel(0, delta)
+    await swipe(*((16, delta) for delta in [8, 12, 16, 48, 80, 60, 35, 18, 9, 4]))
+    await aligned('apps')
+    # A pause in the fading end of a swipe doesn't start another one.
+    await page.wait_for_timeout(600)
+    await swipe((0, 40), (16, 90), (16, 60), (250, 50), (16, 30))
+    await aligned('agents')
+    await page.wait_for_timeout(1000)
+    await aligned('agents')
+    await page.keyboard.press('3')
     await aligned('apps')
     await page.mouse.wheel(0, -1800)
     await aligned('shortcuts')
@@ -160,15 +179,205 @@ async def scrolling(browser, base):
     await finish(page)
 
 
+async def opening(browser, base):
+    names = """[...new Set(document.getAnimations().filter(a => a.timeline === document.timeline
+        && a.playState !== 'finished').map(a => a.animationName))]"""
+    done = f"{names}.length === 0"
+    plain = """['.bar > *', '#home', '.hero-art picture', '.hero-art img', '.hero-text > *', '.hero-hint'].every(selector =>
+        [...document.querySelectorAll(selector)].every(e => {
+            const { opacity, translate, scale, clipPath } = getComputedStyle(e);
+            return opacity === '1' && ['none', '0px'].includes(translate) && ['none', '1'].includes(scale)
+                && ['none', 'inset(0px)', 'inset(0px round 0px)'].includes(clipPath);
+        }))"""
+    # The start of the animation is long gone on a busy computer, so go back to it.
+    rewind = """() => {
+        for (const a of document.getAnimations())
+            if (a.timeline === document.timeline) { a.pause(); a.currentTime = 0; }
+        const home = document.getElementById('home');
+        return [home.scrollHeight - home.clientHeight, document.documentElement.scrollWidth - innerWidth];
+    }"""
+    for width, height in SIZES.values():
+        page = await open_page(browser, base, width, height, reduced_motion='no-preference')
+        if not {'open', 'appear', 'enter', 'recede'} - set(await page.evaluate(names)):
+            assert await page.evaluate(rewind) == [0, 0], 'the opening adds scrollbars'
+            assert not await page.evaluate(plain)
+            await page.evaluate('document.getAnimations().forEach(a => a.timeline === document.timeline && a.play())')
+        else:
+            assert width != 1440, await page.evaluate(names)
+        await until(page, done)
+        assert await page.evaluate(plain)
+        await finish(page)
+
+    # Scrolling doesn't have to wait for it.
+    page = await open_page(browser, base, reduced_motion='no-preference')
+    await page.keyboard.press('3')
+    await current(page, 'apps')
+    await until(page, done)
+    assert await page.evaluate("getComputedStyle(document.getElementById('apps')).clipPath.startsWith('inset(0px')")
+    await finish(page)
+
+    # Without scripts and with a slow wallpaper everything still ends up in place.
+    page = await open_page(browser, base, reduced_motion='no-preference', java_script_enabled=False)
+    for part in ('h1', '.hero .button.primary'):
+        await expect(page.locator(part)).to_be_in_viewport(ratio=1)
+        await expect(page.locator('.hero-text > *').first).to_have_css('opacity', '1')
+    await finish(page)
+    context = await browser.new_context(viewport={'width': 1440, 'height': 900}, reduced_motion='no-preference')
+    page = await context.new_page()
+
+    async def slow(route):
+        await asyncio.sleep(1)
+        await route.continue_()
+
+    await page.route('**/horizon-d*', slow)
+    await page.goto(base, wait_until='domcontentloaded')
+    image = page.locator('.hero-art img')
+    await expect(image).to_have_css('opacity', '0')
+    await expect(page.locator('h1')).to_have_css('opacity', '1')
+    await expect(image).to_have_css('opacity', '1')
+    await context.close()
+
+
+async def motion(browser, base):
+    page = await open_page(browser, base, reduced_motion='no-preference')
+    await page.mouse.move(650, 400)
+    below = "[...document.querySelectorAll('[data-below]')].map(e => e.id).join()"
+    # A build step once merged the timelines into a shorthand that browsers ignore.
+    linked = """[...document.querySelectorAll('.workspace, .bar li a, .explorer-panels, .agents-scene')]
+        .every(e => e.getAnimations({ subtree: true }).some(a => a.timeline instanceof ViewTimeline))"""
+    assert await page.evaluate(linked), 'an effect is not linked to scrolling'
+    await until(page, f"{below} === 'shortcuts,apps,agents,install'")
+
+    # Each workspace has to end up in its normal layout with everything visible.
+    settled = """id => {
+        const root = document.getElementById(id);
+        if (Math.abs(root.getBoundingClientRect().bottom - innerHeight) > 1) return 'moving';
+        if (document.documentElement.style.scrollSnapType) return 'gliding';
+        if (document.getAnimations().some(a => a.timeline === document.timeline && a.playState !== 'finished'))
+            return 'playing';
+        if (!/^inset\\(0px( round 0px)?\\)$/.test(getComputedStyle(root).clipPath)) return 'clipped';
+        for (const e of root.querySelectorAll('*:not(svg, svg *)')) {
+            const { opacity, transform, translate, scale, clipPath } = getComputedStyle(e);
+            const hidden = e.closest('.shortcut:not([data-active])');
+            if (opacity !== '1' && !hidden) return `faded ${e.className || e.localName}`;
+            if (transform !== 'none' || !['none', '0px'].includes(translate) || !['none', '1'].includes(scale))
+                return `moved ${e.className || e.localName}`;
+            if (!['none', 'inset(0px)'].includes(clipPath)) return `clipped ${e.localName}`;
+        }
+        return root.scrollHeight > root.clientHeight + 1 ? 'overflows' : '';
+    }"""
+
+    async def arrive(section):
+        state = 'unknown'
+        try:
+            async with asyncio.timeout(8):
+                while state := await page.evaluate(settled, section):
+                    await asyncio.sleep(0.05)
+        except TimeoutError:
+            raise AssertionError(f'{section}: {state}') from None
+        lines = await page.evaluate("""[...document.querySelectorAll('.bar li a')]
+            .map(a => getComputedStyle(a, '::after').scale)""")
+        assert [round(float(line.split()[0]), 1) for line in lines] == [s == section for s in SECTIONS], lines
+
+    await arrive('home')
+    for section in SECTIONS[1:]:
+        await page.mouse.wheel(0, 120)
+        await arrive(section)
+    await until(page, f"{below} === ''")
+    # Going back up shows a workspace as it was. Going down again replays the entrance.
+    await page.mouse.wheel(0, -120)
+    await arrive('agents')
+    await until(page, f"{below} === 'install'")
+    await page.keyboard.press('1')
+    await arrive('home')
+    await page.keyboard.press('5')
+    await arrive('install')
+
+    # Reduced motion and print never hide anything.
+    visible = """[...document.querySelectorAll('.window-row *, .terminal *, .install *')]
+        .filter(e => !e.closest('svg'))
+        .every(e => getComputedStyle(e).opacity === '1' && getComputedStyle(e).transform === 'none'
+            && getComputedStyle(e).clipPath === 'none')"""
+    await page.keyboard.press('1')
+    await arrive('home')
+    await expect(page.locator('.window-row h3').first).to_have_css('opacity', '0')
+    await page.emulate_media(media='print')
+    assert await page.evaluate(visible), 'print hides something'
+    await page.emulate_media(media='screen', reduced_motion='reduce')
+    assert await page.evaluate(visible), 'reduced motion hides something'
+    assert await page.evaluate('document.getAnimations().length') == 0, 'reduced motion still animates'
+    await finish(page)
+
+
+async def glides(browser, base):
+    page = await open_page(browser, base, reduced_motion='no-preference')
+    await page.mouse.move(650, 400)
+
+    async def arrive(section):
+        await until(page, f"""!document.documentElement.style.scrollSnapType
+            && Math.abs(document.getElementById('{section}').getBoundingClientRect().bottom - innerHeight) <= 1""")
+        await current(page, section)
+
+    # The address and focus follow the links, and snapping is back afterwards.
+    await page.keyboard.press('4')
+    await arrive('agents')
+    assert await page.evaluate("[location.hash, document.activeElement.id, document.documentElement.style.scrollSnapType]") \
+        == ['#agents', 'agents', ''], 'address, focus or snapping is wrong after a glide'
+    await page.keyboard.press('5')
+    await arrive('install')
+
+    # Turning around halfway returns. A second gesture on the way goes one further.
+    await page.keyboard.press('1')
+    await arrive('home')
+    await page.mouse.wheel(0, 120)
+    await until(page, 'scrollY > 250')
+    await page.mouse.wheel(0, -120)
+    await arrive('home')
+    await page.wait_for_timeout(200)
+    await page.mouse.wheel(0, 120)
+    await page.wait_for_timeout(300)
+    await page.mouse.wheel(0, 120)
+    await arrive('apps')
+    await page.keyboard.press('4')
+    await page.wait_for_timeout(300)
+    await page.set_viewport_size({'width': 1280, 'height': 720})
+    await arrive('agents')
+    await page.set_viewport_size({'width': 1440, 'height': 900})
+    await page.keyboard.press('1')
+    await arrive('home')
+
+    # A glide gives way to the Back button and to turning on reduced motion.
+    await page.keyboard.press('3')
+    await arrive('apps')
+    await page.keyboard.press('1')
+    await until(page, 'scrollY < 1500')
+    await page.evaluate('history.back()')
+    await arrive('apps')
+    await page.wait_for_timeout(1200)
+    await arrive('apps')
+    await page.mouse.wheel(0, -120)
+    await until(page, 'scrollY < 1500')
+    await page.emulate_media(reduced_motion='reduce')
+    await page.keyboard.press('5')
+    await page.wait_for_timeout(1200)
+    await current(page, 'install')
+    bottom = await page.locator('#install').evaluate('e => e.getBoundingClientRect().bottom - innerHeight')
+    assert abs(bottom) <= 1, 'the glide pulled the page back'
+    await finish(page)
+
+
 async def theme(browser, base):
     page = await open_page(browser, base, scheme='light')
     background = 'getComputedStyle(document.body).backgroundColor'
     art = "document.querySelector('[data-wallpaper] img').currentSrc"
+    mark = "[...new Set([...document.querySelectorAll('.bar-mark path')].map(p => getComputedStyle(p).fill))].join()"
+    assert await page.evaluate(mark) == 'rgb(255, 255, 255)'
     assert await page.evaluate(background) == 'rgb(247, 247, 250)'
     assert 'horizon-day' in await page.evaluate(art)
     await page.locator('[data-theme-toggle]').click()
     await until(page, f"{art}.includes('horizon-dusk')")
     assert await page.evaluate(background) == 'rgb(23, 23, 31)'
+    assert await page.evaluate(mark) == 'rgb(255, 255, 255)'
     await page.reload()
     assert 'horizon-dusk' in await page.evaluate(art)
     await page.locator('[data-theme-toggle]').click()
@@ -445,8 +654,8 @@ async def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = base or f'http://127.0.0.1:{server.server_port}'
     checks = {
-        'navigation': navigation, 'scrolling': scrolling, 'theme': theme,
-        'shortcuts': shortcuts, 'screenshots': screenshots,
+        'navigation': navigation, 'scrolling': scrolling, 'opening': opening,
+        'motion': motion, 'glides': glides, 'theme': theme, 'shortcuts': shortcuts, 'screenshots': screenshots,
         'compact shortcuts': compact_shortcuts, 'copying': copying,
         'without scripts': without_scripts, 'missing page': missing, 'narrow': narrow,
         'archive': archive, 'wording': wording,
@@ -457,6 +666,8 @@ async def main():
     for name in ('phone', 'laptop'):
         for scheme in ('light', 'dark'):
             checks[f'archive {name} {scheme}'] = functools.partial(archive_layout, name=name, scheme=scheme)
+    shard, shards = map(int, os.environ.get('SHARD', '1/1').split('/'))
+    checks = dict(list(checks.items())[shard - 1::shards])
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(
             chromium_sandbox=True, executable_path=os.environ.get('A5OS_CHROMIUM'))

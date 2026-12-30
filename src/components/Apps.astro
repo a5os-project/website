@@ -10,13 +10,28 @@ const captures = import.meta.glob<{ default: ImageMetadata }>('../assets/apps/*.
 const icons = import.meta.glob<{ default: ImageMetadata }>('../assets/icons/*.svg', {
   eager: true,
 });
-const windows = apps.map((app) => ({
-  ...app,
-  src: captures[`../assets/apps/${app.image}.png`]!.default,
-  iconUrl: icons[`../assets/icons/${app.image}.svg`]!.default.src,
-}));
+const windows = apps.map((app) => {
+  const src = captures[`../assets/apps/${app.image}.png`]!.default;
+  return {
+    ...app,
+    src,
+    ratio: src.width / src.height,
+    iconUrl: icons[`../assets/icons/${app.image}.svg`]!.default.src,
+  };
+});
 let next = 0;
 const grid = rows.map((count) => windows.slice(next, (next += count)));
+
+// The windows start in a loose stack. motion.css needs each one's place in the grid.
+const turns = [-7, 4, -3, 8, 6, -5, 3, -8];
+const sum = (row: typeof windows) => row.reduce((total, { ratio }) => total + ratio, 0);
+const place = (row: typeof windows, index: number) =>
+  [
+    `--ratio: ${row[index]!.ratio.toFixed(4)}`,
+    `--index: ${index}`,
+    `--before: ${(sum(row.slice(0, index)) / sum(row)).toFixed(4)}`,
+    `--turn: ${turns[windows.indexOf(row[index]!) % turns.length]}deg`,
+  ].join('; ');
 ---
 
 <section id="apps" class="workspace section tinted" aria-labelledby="apps-title" tabindex="-1">
@@ -29,10 +44,10 @@ const grid = rows.map((count) => windows.slice(next, (next += count)));
       </p>
     </div>
     <div class="windows">
-      {grid.map((row) => (
-        <ul class="window-row">
-          {row.map((app) => (
-            <li style={`--ratio: ${(app.src.width / app.src.height).toFixed(4)}`}>
+      {grid.map((row, number) => (
+        <ul class="window-row" style={`--row: ${number}; --gaps: ${row.length - 1}`}>
+          {row.map((app, index) => (
+            <li style={place(row, index)}>
               <Screenshot href={app.src.src} title={app.name}>
                 <Picture
                   src={app.src}

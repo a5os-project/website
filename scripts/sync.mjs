@@ -47,7 +47,7 @@ for (const { image, capture, icon } of apps) {
     })
     .png(png)
     .toFile(join(assets, 'apps', `${image}.png`));
-  await copyFile(join(source, 'apps/data', `${icon}.svg`), join(assets, 'icons', `${image}.svg`));
+  await copyFile(join(source, icon), join(assets, 'icons', `${image}.svg`));
 }
 
 const mark = await readFile(join(wallpapers, 'wordmark.svg'), 'utf8');

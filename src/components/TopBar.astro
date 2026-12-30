@@ -22,7 +22,7 @@ const home = subsite ? 'https://a5os.dev/' : '/#home';
       <ol>
         {workspaces.map(({ id, label }, index) => (
           <li>
-            <a href={`/#${id}`} data-workspace={id}>
+            <a href={`/#${id}`} data-workspace={id} style={`--timeline: --${id}`}>
               <span class="bar-number">{index + 1}</span>
               <span class="bar-label">{label}</span>
             </a>

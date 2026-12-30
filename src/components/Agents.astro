@@ -7,14 +7,17 @@ import { links } from '../data/site';
 
 <section id="agents" class="workspace agents" aria-labelledby="agents-title" tabindex="-1">
   <div class="agents-art">
-    <Picture
-      src={beacon}
-      alt=""
-      formats={['avif', 'webp']}
-      widths={[960, 1440, 1920, 2880]}
-      sizes="max(100vw, 80rem)"
-      quality={60}
-    />
+    <div class="agents-scene">
+      <Picture
+        src={beacon}
+        alt=""
+        formats={['avif', 'webp']}
+        widths={[960, 1440, 1920, 2880]}
+        sizes="max(100vw, 80rem)"
+        quality={60}
+      />
+      <div class="lamp"></div>
+    </div>
   </div>
   <div class="wrap">
     <div class="intro">
@@ -26,8 +29,8 @@ import { links } from '../data/site';
     </div>
     <div class="terminal">
       <dl>
-        {commands.map(({ command, text }) => (
-          <div>
+        {commands.map(({ command, text }, index) => (
+          <div style={`--index: ${index}`}>
             <dt>
               <code>{command}</code>
             </dt>

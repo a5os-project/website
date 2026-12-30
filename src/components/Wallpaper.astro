@@ -50,4 +50,13 @@ const dark = '(prefers-color-scheme: dark)';
 </picture>
 <script is:inline>
   window.a5?.paint();
+  // Lets motion.css fade the artwork in if it arrives after the page.
+  (() => {
+    const image = document.querySelector('[data-wallpaper] img');
+    if (image.complete) return;
+    image.dataset.late = '';
+    for (const type of ['load', 'error']) {
+      image.addEventListener(type, () => delete image.dataset.late, { once: true });
+    }
+  })();
 </script>

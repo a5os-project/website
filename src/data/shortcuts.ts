@@ -4,8 +4,6 @@ interface Shortcut {
   text: string;
   image: string;
   alt: string;
-  /** Fit the whole capture instead of trimming a 16:10 screen to 16:9. */
-  whole?: boolean;
 }
 
 export const shortcuts: Shortcut[] = [
@@ -21,16 +19,14 @@ export const shortcuts: Shortcut[] = [
     title: 'Workspace overview',
     text: 'See all five workspaces at once. Drag a window to another one, or select it with Tab and move it with Shift and an arrow key.',
     image: 'overview',
-    whole: true,
-    alt: 'Five workspace previews with a window selected in workspace four',
+    alt: 'Five workspace previews with Settings selected in workspace three',
   },
   {
     keys: ['Alt', 'Tab'],
     title: 'Window switcher',
     text: 'Pick from live previews of the windows on this workspace. Use the arrow keys to move around the grid.',
     image: 'switcher',
-    whole: true,
-    alt: 'Eleven window previews in three rows with Meeting notes selected',
+    alt: 'Eight window previews in two rows with System Monitor selected',
   },
   {
     keys: ['Super', 'S'],
@@ -41,10 +37,10 @@ export const shortcuts: Shortcut[] = [
   },
   {
     keys: ['Super', 'M'],
-    title: 'Notifications and calendar',
-    text: 'Act on a notification, check your agenda or see the time in another city.',
-    image: 'calendar',
-    alt: 'Grouped notifications beside a month view, an agenda and world clocks',
+    title: 'Notifications',
+    text: 'Read floating cards, open their actions or turn on Do Not Disturb. Right-click the clock to open Calendar.',
+    image: 'notifications',
+    alt: 'Three notification cards floating below the clock, with a message from Maya Chen on top',
   },
   {
     keys: ['Super', 'Ctrl', 'Space'],

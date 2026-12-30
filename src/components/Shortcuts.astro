@@ -40,6 +40,7 @@ const items = shortcuts.map((item) => ({
             aria-controls={`panel-${item.image}`}
             aria-selected={index === 0 ? 'true' : 'false'}
             tabindex={index === 0 ? 0 : -1}
+            style={`--index: ${index}`}
           >
             <span>{item.title}</span>
             <Keys keys={item.keys} />
@@ -64,7 +65,6 @@ const items = shortcuts.map((item) => ({
                 widths={[640, 960, item.src.width]}
                 sizes="(min-width: 64rem) 52rem, 94vw"
                 quality={80}
-                class={item.whole ? 'whole' : undefined}
               />
             </Screenshot>
             <p>{item.text}</p>
