@@ -1,6 +1,6 @@
 // Refresh the artwork from an A5OS checkout.
 //
-//   pnpm sync ../../a5os
+//   pnpm sync ../../a5os [path/to/run-1/welcome.png]
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import sharp from 'sharp';
@@ -29,6 +29,14 @@ for (const image of ['installer', ...shortcuts.map((shortcut) => shortcut.image)
     .removeAlpha()
     .png(png)
     .toFile(join(assets, 'desktop', `${image}.png`));
+}
+
+// Keep the first boot of the tested ISO until a new full-ISO run supplies one.
+if (process.argv[3]) {
+  await sharp(process.argv[3])
+    .removeAlpha()
+    .png(png)
+    .toFile(join(assets, 'desktop', 'first-boot.png'));
 }
 
 // Window captures include the outer shadow border. Trim it so the site can

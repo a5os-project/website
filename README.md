@@ -53,6 +53,17 @@ to your checkout.
 pnpm sync ../../a5os
 ```
 
+The first-boot screenshot comes from the full ISO test. To replace it, review
+the capture for private information and pass it as the second argument. Without
+that argument, the sync keeps the current capture.
+
+```sh
+pnpm sync ../../a5os /path/to/usb/run-1/welcome.png
+```
+
+Update the matching build number and test results in `src/components/Install.astro`
+and `tests/site.py`. Private ISO builds stay out of the signed channel listings.
+
 ### After a release
 
 1. Verify the signatures and checksums of the public downloads.

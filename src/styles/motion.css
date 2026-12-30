@@ -145,9 +145,8 @@
       animation-timeline: var(--timeline);
     }
 
-    /* Line up the installation steps on the way in. */
-    .steps li,
-    .changes {
+    /* Bring in the installer preview, first boot and update instructions. */
+    .install > * {
       --index: 2;
       --start: -0.5rem;
       animation: step linear both;
@@ -155,11 +154,11 @@
       animation-range: cover calc(14% + var(--index) * 5%) cover calc(38% + var(--index) * 5%);
     }
 
-    .steps li:first-child {
+    .install > :first-child {
       --index: 0;
     }
 
-    .steps li:nth-child(2) {
+    .install > :nth-child(2) {
       --index: 1;
     }
 
@@ -178,8 +177,7 @@
         animation-name: shrink-in;
       }
 
-      .steps li,
-      .changes {
+      .install > * {
         --start: -5rem;
       }
     }
@@ -237,7 +235,7 @@
 
   /* Type the commands. */
   .terminal dt code,
-  .steps .code code {
+  .install .code code {
     display: inline-block;
     clip-path: inset(0);
     transition: clip-path 420ms steps(24) calc(300ms + var(--index, 0) * 180ms);
@@ -247,7 +245,7 @@
     transition: opacity 300ms ease calc(500ms + var(--index) * 180ms);
   }
 
-  [data-below] .steps .code code {
+  [data-below] .install .code code {
     clip-path: inset(0 100% 0 0);
     transition: none;
   }

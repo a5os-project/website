@@ -952,51 +952,63 @@ html:has(.screenshot-viewer[open]) {
 /* Install */
 .install {
   display: grid;
-  gap: var(--gap);
+  gap: max(2rem, var(--gap));
 }
 
-.steps {
-  display: grid;
-  gap: var(--gap);
+.install > * {
   min-width: 0;
-  counter-reset: step;
 }
 
-.steps li {
-  position: relative;
-  min-width: 0;
-  padding-left: 2.75rem;
-  counter-increment: step;
-}
-
-.steps li::before {
-  content: counter(step);
-  position: absolute;
-  top: 0;
-  left: 0;
-  color: var(--accent);
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-
-.steps p {
-  max-width: 40rem;
-  margin-top: 0.25rem;
+.install p {
+  margin-top: 0.75rem;
   color: var(--muted);
+}
+
+.install h3 + p {
+  margin-top: 0.25rem;
+}
+
+.install .actions {
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  margin-top: 1rem;
+}
+
+.first-boot {
+  margin: 0;
+}
+
+.first-boot figcaption {
+  margin-top: 1.25rem;
+  color: var(--muted);
+  font-size: 1rem;
+}
+
+.first-boot strong {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.install strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+@media (min-width: 64rem) {
+  .install {
+    grid-template-columns: 1fr 1.12fr;
+    column-gap: clamp(2rem, 5vw, 4rem);
+  }
+
+  .first-boot {
+    grid-area: 1 / 2 / 3;
+    align-self: center;
+  }
 }
 
 .code {
   position: relative;
   margin-top: 0.875rem;
-}
-
-.steps .actions {
-  margin-top: 1rem;
-}
-
-.installer {
-  margin-top: 1rem;
-  border-radius: var(--radius);
 }
 
 .code pre {
@@ -1039,62 +1051,8 @@ html:has(.screenshot-viewer[open]) {
   font-weight: 500;
 }
 
-.changes {
-  align-self: start;
-  padding: 1.5rem;
-  border-radius: var(--radius);
-  background: var(--tint);
-  font-size: 1rem;
-}
-
-.changes ul {
-  display: grid;
-  gap: 0.75rem;
-  margin-block: 0.75rem 1.25rem;
-  padding-left: 1.1rem;
-  list-style: disc;
-}
-
-.changes li::marker {
-  color: var(--accent);
-}
-
-.changes > p {
-  color: var(--muted);
-}
-
-.changes h3 + p {
-  margin-top: 0.25rem;
-}
-
-.inline-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.25rem;
-  margin-top: 1rem;
-}
-
-@media (min-width: 64rem) {
-  .install {
-    grid-template-columns: minmax(0, 1fr) 22rem;
-    gap: 4rem;
-  }
-}
-
-.steps .inline-links {
-  margin-top: 0.75rem;
-}
-
 @media (max-width: 40rem) {
-  .steps li {
-    padding-left: 0;
-  }
-
-  .steps h3 {
-    padding-left: 2rem;
-  }
-
-  .steps .code pre {
+  .install .code pre {
     padding: 3.25rem 0.875rem 1rem;
     white-space: pre-wrap;
     overflow-wrap: anywhere;

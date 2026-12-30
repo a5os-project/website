@@ -90,10 +90,15 @@ async def current(page, section):
 async def navigation(browser, base):
     page = await open_page(browser, base)
     await current(page, 'home')
-    await expect(page.locator('.hero-note')).to_contain_text('new ISO is still in testing')
+    await expect(page.locator('.hero-note')).to_contain_text('ISO is in private testing')
     await expect(page.locator('#install')).to_contain_text('no public ISO yet')
     await expect(page.locator('#install a[href$=".iso"]')).to_have_count(0)
-    await expect(page.locator('#install .button')).to_have_attribute('href', 'https://apt.a5os.dev/')
+    await expect(page.get_by_role('link', name='signed updates')).to_have_attribute('href', 'https://apt.a5os.dev/')
+    await expect(page.get_by_role('link', name='Preview guide')).to_have_attribute(
+        'href', 'https://github.com/a5os-project/a5os/blob/main/installer/README.md#try-the-wizard-safely')
+    await expect(page.get_by_role('link', name='Release checklist')).to_have_attribute(
+        'href', 'https://github.com/a5os-project/a5os/blob/main/docs/first-release.md')
+    await expect(page.locator('#install figcaption')).to_contain_text('Build 3.3')
     for key, section in [('3', 'apps'), ('5', 'install'), ('2', 'shortcuts'), ('4', 'agents'), ('1', 'home')]:
         await page.keyboard.press(key)
         await current(page, section)
@@ -114,8 +119,9 @@ async def navigation(browser, base):
     await expect(page.locator('#install')).to_be_in_viewport(ratio=1)
     await page.set_viewport_size({'width': 390, 'height': 844})
     await expect(page.locator('#install')).to_be_in_viewport(ratio=1)
+    await expect(page.locator('#install [data-screenshot]')).to_be_in_viewport(ratio=1)
     await page.keyboard.press('End')
-    await expect(page.locator('#install .inline-links a')).to_be_in_viewport(ratio=1)
+    await expect(page.locator('#install section:last-child p').last).to_be_in_viewport(ratio=1)
     await expect(page.locator('#install')).to_be_in_viewport(ratio=1)
     await finish(page)
 
@@ -474,6 +480,16 @@ async def screenshots(browser, base):
     await expect(dialog.locator('img')).to_have_attribute('alt', await links.nth(1).locator('img').get_attribute('alt'))
     await page.mouse.click(4, 4)
     await expect(dialog).to_be_hidden()
+
+    await page.keyboard.press('5')
+    await current(page, 'install')
+    first_boot = page.get_by_role('link', name='Enlarge A5OS Welcome screenshot')
+    await first_boot.focus()
+    await page.keyboard.press('Enter')
+    await expect(dialog).to_have_accessible_name('A5OS Welcome')
+    await dialog.locator('img').evaluate('img => img.decode()')
+    await page.keyboard.press('Escape')
+    await expect(first_boot).to_be_focused()
     await finish(page)
 
     page = await open_page(browser, base, 390, 844, scheme='light', has_touch=True, is_mobile=True)
@@ -520,6 +536,8 @@ async def without_scripts(browser, base):
     await expect(page.locator('.shortcut p:visible')).to_have_count(7)
     await expect(page.locator('[data-theme-toggle]')).to_be_hidden()
     await expect(page.locator('[data-copy]').first).to_be_hidden()
+    await expect(page.locator('#install')).to_contain_text('no public ISO yet')
+    await expect(page.locator('#install [data-screenshot]')).to_have_attribute('href', re.compile(r'\.png$'))
     await page.locator('#apps [data-screenshot]').first.click()
     await expect(page.locator('img')).to_have_count(1)
     assert await page.locator('img').evaluate('img => img.naturalWidth > 0')
@@ -562,6 +580,7 @@ async def archive(browser, base):
     for file in ('NOTICES.txt', 'SHA256SUMS', 'SHA256SUMS.asc'):
         await expect(page.locator(f'a[href="/debian/source/0.19.0-3.1/{file}"]')).to_have_count(1)
     await expect(page.get_by_text('Updating from Build 3?')).to_be_visible()
+    await expect(page.get_by_role('link', name='installer preview')).to_have_attribute('href', 'https://a5os.dev/#install')
     await expect(page.get_by_role('link', name='NVIDIA driver license')).to_have_attribute(
         'href', '/debian/source/0.19.0-3/nvidia/620.70.10-1/LICENSE.txt')
     await expect(page.locator('a[href="/source/0.18.0-2.7/README.txt"]')).to_have_count(1)
