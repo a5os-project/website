@@ -1,0 +1,115 @@
+---
+// Served as the home page of apt.a5os.dev. See deploy/nginx.conf.
+import CopyCode from '../../components/CopyCode.astro';
+import { channels, sources } from '../../data/archive';
+import { fingerprint } from '../../data/release';
+import { links } from '../../data/site';
+import Base from '../../layouts/Base.astro';
+---
+
+<Base
+  title="A5OS update archive"
+  description="Signed packages, update channels and source code for A5OS."
+  canonical={links.archive}
+  subsite
+>
+  <section class="section archive">
+    <div class="wrap">
+      <div class="intro">
+        <h1>Update archive</h1>
+        <p>
+          This archive provides signed updates for A5OS 0.19 on Debian 14. A5OS 0.18 updates have
+          ended. Moving to 0.19 requires a fresh installation. The
+          <a href="https://a5os.dev/#install">new ISO is still in testing</a>.
+        </p>
+      </div>
+
+      <h2>Channels</h2>
+      <p>On A5OS 0.19, choose a channel in Settings → Updates → A5OS Channel.</p>
+      <ul class="channels">
+        {channels.map(({ name, suite, build, text }) => (
+          <li data-suite={suite}>
+            <h3>{name}</h3>
+            <p class="channel-build" data-build>
+              {build}
+            </p>
+            <p>{text}</p>
+            <p class="channel-meta">
+              <span data-validity />
+              <a data-metadata href={`/debian/dists/${suite}/InRelease`}>
+                Signed metadata
+              </a>
+            </p>
+          </li>
+        ))}
+      </ul>
+
+      <p>
+        <strong>Updating from Build 3?</strong> The new top bar opens Calendar when you right-click
+        the clock. Choose <strong>Check for Updates</strong> in Settings and review the addition of
+        GNOME Calendar. Restart after installing the update.
+      </p>
+
+      <h2>Signing key</h2>
+      <p>
+        A5OS 0.19 includes the archive key. You can download the
+        <a href="/a5os-archive-keyring.gpg">public key</a> and compare its fingerprint with the one
+        in an independently verified copy of the A5OS update guide. This page alone can’t prove a
+        key is genuine.
+      </p>
+      <CopyCode code={fingerprint} label="Signing key fingerprint" />
+      <h2 id="source">Source code and licenses</h2>
+      <p>
+        Open a release’s SHA256SUMS to find its source files. Replace <code>SHA256SUMS</code>
+        in the address with the file path from that list. The
+        <a href="https://downloads.a5os.dev/historical/index.html">historical source archive</a>
+        also lists individual files for all 16 earlier releases, including prereleases.
+      </p>
+      <p>
+        The archive includes the proprietary NVIDIA graphics driver. Read the
+        <a href="/debian/source/0.19.0-3/nvidia/620.70.10-1/LICENSE.txt">NVIDIA driver license</a>.
+      </p>
+      <div class="table" tabindex="0" role="region" aria-labelledby="source">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Release</th>
+              <th scope="col">Inventory</th>
+              <th scope="col">Checksums</th>
+              <th scope="col">Signature</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sources.map(({ name, path, base = '/source', inventory = 'README.txt' }) => (
+              <tr>
+                <th scope="row">{name}</th>
+                <td>
+                  <a href={`${base}/${path}/${inventory}`} aria-label={`Inventory for ${name}`}>
+                    {inventory === 'NOTICES.txt' ? 'Notices' : 'README'}
+                  </a>
+                </td>
+                <td>
+                  <a href={`${base}/${path}/SHA256SUMS`} aria-label={`Checksums for ${name}`}>
+                    SHA256SUMS
+                  </a>
+                </td>
+                <td>
+                  <a href={`${base}/${path}/SHA256SUMS.asc`} aria-label={`Signature for ${name}`}>
+                    .asc
+                  </a>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        0.17.0 Builds 6, 7 and 8 share one
+        <a href="/source/0.17.0-8/cargo-dependencies.tar">cargo-dependencies.tar</a>.
+      </p>
+    </div>
+  </section>
+  <script>
+    import '../../scripts/archive.ts';
+  </script>
+</Base>

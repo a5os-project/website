@@ -1,0 +1,384 @@
+"""Exercise the built site in a fresh browser.
+
+    pnpm build
+    SCREENSHOTS=/tmp/a5os-site agent-playwright tests/site.py
+
+Serves dist/ on a random loopback port and blocks every other host. Set
+SITE_URL=https://a5os.dev to check the published site instead.
+"""
+import asyncio
+import functools
+import http.server
+import os
+import pathlib
+import re
+import sys
+import threading
+
+from playwright.async_api import async_playwright, expect
+
+DIST = pathlib.Path(__file__).resolve().parent.parent / 'dist'
+SHOTS = pathlib.Path(os.environ['SCREENSHOTS']).resolve() if os.environ.get('SCREENSHOTS') else None
+# Test with the policy the server sends.
+CSP = re.search(r'Content-Security-Policy "([^"]+)"', (DIST.parent / 'deploy/nginx.conf').read_text())[1]
+SECTIONS = ['home', 'shortcuts', 'apps', 'agents', 'install']
+SIZES = {'phone': (390, 844), 'tablet': (820, 1180), 'small': (1280, 720), 'laptop': (1440, 900), 'wide': (2560, 1440)}
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        # Local layout checks use the fallback builds. The archive test supplies its own metadata.
+        if self.path.startswith('/debian/dists/forky-') and self.path.endswith('/InRelease'):
+            self.send_response(204)
+            self.end_headers()
+            return
+        super().do_GET()
+
+    def end_headers(self):
+        self.send_header('Content-Security-Policy', CSP)
+        super().end_headers()
+
+    def copyfile(self, source, outputfile):
+        try:
+            super().copyfile(source, outputfile)
+        except ConnectionError:
+            pass  # The browser canceled a download, for example on a theme change.
+
+
+async def open_page(browser, base, width=1440, height=900, scheme='dark', path='/', **options):
+    context = await browser.new_context(
+        viewport={'width': width, 'height': height}, color_scheme=scheme,
+        reduced_motion=options.pop('reduced_motion', 'reduce'), **options)
+    problems = []
+
+    async def route(request):
+        if request.request.url.startswith(base):
+            await request.continue_()
+        else:
+            problems.append(f'external request {request.request.url}')
+            await request.abort()
+
+    await context.route('**/*', route)
+    page = await context.new_page()
+    page.on('pageerror', lambda error: problems.append(str(error)))
+    page.on('console', lambda m: problems.append(m.text) if m.type == 'error' else None)
+    await page.goto(base + path)
+    page.problems = problems
+    return page
+
+
+async def until(page, expression):
+    # wait_for_function() relies on eval, which the published site's CSP blocks.
+    async with asyncio.timeout(10):
+        while not await page.evaluate(expression):
+            await asyncio.sleep(0.05)
+
+
+async def finish(page):
+    assert not page.problems, page.problems
+    await page.context.close()
+
+
+async def current(page, section):
+    await expect(page.locator('.bar [aria-current]')).to_have_attribute('data-workspace', section)
+
+
+async def navigation(browser, base):
+    page = await open_page(browser, base)
+    await current(page, 'home')
+    await expect(page.locator('.hero-note')).to_contain_text('new ISO is still in testing')
+    await expect(page.locator('#install')).to_contain_text('no public ISO yet')
+    await expect(page.locator('#install a[href$=".iso"]')).to_have_count(0)
+    await expect(page.locator('#install .button')).to_have_attribute('href', 'https://apt.a5os.dev/')
+    for key, section in [('3', 'apps'), ('5', 'install'), ('2', 'shortcuts'), ('4', 'agents'), ('1', 'home')]:
+        await page.keyboard.press(key)
+        await current(page, section)
+    await page.keyboard.press('Control+3')
+    await current(page, 'home')
+    toggle = page.locator('[data-number-toggle]')
+    await toggle.click()
+    await expect(toggle).to_have_attribute('aria-pressed', 'false')
+    await page.goto(base)  # The choice is saved. A reload would also restore the scroll position.
+    await current(page, 'home')
+    await page.keyboard.press('3')
+    await page.wait_for_timeout(200)
+    await current(page, 'home')
+    await expect(page.locator('[data-number-hint]')).to_be_hidden()
+    await page.locator('.bar [data-workspace=install]').click()
+    await current(page, 'install')
+    await finish(page)
+
+
+async def theme(browser, base):
+    page = await open_page(browser, base, scheme='light')
+    background = 'getComputedStyle(document.body).backgroundColor'
+    art = "document.querySelector('[data-wallpaper] img').currentSrc"
+    assert await page.evaluate(background) == 'rgb(247, 247, 250)'
+    assert 'horizon-day' in await page.evaluate(art)
+    await page.locator('[data-theme-toggle]').click()
+    await until(page, f"{art}.includes('horizon-dusk')")
+    assert await page.evaluate(background) == 'rgb(23, 23, 31)'
+    await page.reload()
+    assert 'horizon-dusk' in await page.evaluate(art)
+    await page.locator('[data-theme-toggle]').click()
+    await until(page, f"{art}.includes('horizon-day')")
+    await finish(page)
+
+
+async def shortcuts(browser, base):
+    page = await open_page(browser, base)
+    tabs = page.get_by_role('tab')
+    panel = page.get_by_role('tabpanel')
+    await expect(panel).to_have_count(1)
+    await tabs.first.focus()
+    for index in range(1, await tabs.count()):
+        await page.keyboard.press('ArrowDown')
+        await expect(tabs.nth(index)).to_be_focused()
+        await expect(tabs.nth(index)).to_have_attribute('aria-selected', 'true')
+        await expect(panel).to_have_count(1)
+        await expect(panel).to_have_id(await tabs.nth(index).get_attribute('aria-controls'))
+        await until(page, 
+            "[...document.querySelectorAll('[role=tabpanel][data-active] img')]"
+            '.every((image) => image.complete && image.naturalWidth)')
+    await page.keyboard.press('ArrowDown')
+    await expect(tabs.first).to_be_focused()
+    await tabs.nth(3).click()
+    await expect(panel).to_have_id('panel-control-center')
+    # Check the transition synchronously, before a slow test runner could miss it.
+    switch = """() => {
+        const old = document.querySelector('[data-active] img');
+        document.querySelector('#tab-overview').click();
+        const image = document.querySelector('[data-active] img');
+        return [getComputedStyle(old).visibility, image.getAnimations().map(a => a.transitionProperty)];
+    }"""
+    assert await page.evaluate(switch) == ['hidden', []]
+    await page.emulate_media(reduced_motion='no-preference')
+    await tabs.nth(3).click()
+    await panel.locator('img').evaluate('img => Promise.all(img.getAnimations().map(a => a.finished))')
+    assert await page.evaluate(switch) == ['visible', ['opacity']]
+    await expect(page.locator('#panel-control-center img')).to_be_hidden()
+    await expect(panel.locator('img')).to_have_css('opacity', '1')
+    await finish(page)
+
+
+async def screenshots(browser, base):
+    page = await open_page(browser, base, path='/#apps')
+    links = page.locator('.app-shot')
+    dialog = page.get_by_role('dialog')
+    await expect(links).to_have_count(8)
+    await links.first.focus()
+    position = await page.evaluate('scrollY')
+    await page.keyboard.press('Enter')
+    await expect(dialog).to_have_accessible_name('Files')
+    await expect(dialog.get_by_role('button', name='Close screenshot')).to_be_focused()
+    await dialog.locator('img').evaluate('img => img.decode()')
+    assert await dialog.locator('img').evaluate('img => img.width') > (await links.first.bounding_box())['width']
+    await page.keyboard.press('5')
+    await current(page, 'apps')
+    await page.keyboard.press('Escape')
+    await expect(dialog).to_be_hidden()
+    await expect(links.first).to_be_focused()
+    assert await page.evaluate('scrollY') == position
+    await links.nth(1).click()
+    await expect(dialog).to_have_accessible_name('Preview')
+    await expect(dialog.locator('img')).to_have_attribute('alt', await links.nth(1).locator('img').get_attribute('alt'))
+    await page.mouse.click(4, 4)
+    await expect(dialog).to_be_hidden()
+    await finish(page)
+
+    page = await open_page(browser, base, 390, 844, scheme='light', has_touch=True, is_mobile=True)
+    await page.locator('.app-shot').first.tap()
+    dialog = page.get_by_role('dialog')
+    image = dialog.locator('img')
+    await dialog.get_by_role('button', name='Actual size').tap()
+    assert await image.evaluate('img => img.width === img.naturalWidth && img.width > innerWidth')
+    await dialog.get_by_role('button', name='Fit').tap()
+    assert await image.evaluate('img => img.width < innerWidth')
+    await dialog.get_by_role('button', name='Close screenshot').tap()
+    await expect(dialog).to_be_hidden()
+    await finish(page)
+
+
+async def copying(browser, base):
+    page = await open_page(browser, base)
+    # Record the text instead of touching a real clipboard.
+    await page.evaluate("""Object.defineProperty(navigator, 'clipboard', { value: {
+        writeText: async text => {
+            if (!window.allowCopy) throw new DOMException('Denied', 'NotAllowedError');
+            window.copied = text;
+        }
+    } })""")
+    button = page.locator('[data-copy]')
+    await button.click()
+    await expect(button).to_have_text('Retry')
+    await expect(page.get_by_role('status')).to_contain_text('Copy failed')
+    assert await page.evaluate('getSelection().toString()') == await page.locator('.code code').text_content()
+    await page.evaluate('window.allowCopy = true')
+    await button.click()
+    await expect(button).to_have_text('Copied')
+    await expect(page.get_by_role('status')).to_be_empty()
+    copied = await page.evaluate('window.copied')
+    assert copied == 'dpkg-query -W a5os-desktop', copied
+    await finish(page)
+
+
+async def without_scripts(browser, base):
+    page = await open_page(browser, base, java_script_enabled=False)
+    await expect(page.get_by_role('tabpanel')).to_have_count(7)
+    await expect(page.locator('[data-theme-toggle]')).to_be_hidden()
+    await expect(page.locator('[data-copy]').first).to_be_hidden()
+    await page.locator('.app-shot').first.click()
+    await expect(page.locator('img')).to_have_count(1)
+    assert await page.locator('img').evaluate('img => img.naturalWidth > 0')
+    await finish(page)
+
+
+async def missing(browser, base):
+    page = await open_page(browser, base, path='/404.html')
+    await expect(page.get_by_role('heading', level=1)).to_be_visible()
+    await page.keyboard.press('2')
+    await page.get_by_role('link', name='Go to the home page').click()
+    await current(page, 'home')
+    await finish(page)
+
+
+def archive_url(base):
+    """The archive page is the home page of its own host once published."""
+    return ('https://apt.a5os.dev', '/') if base == 'https://a5os.dev' else (base, '/apt/')
+
+
+async def archive(browser, base):
+    host, path = archive_url(base)
+    local = host == base
+    context = await browser.new_context(viewport={'width': 1280, 'height': 800})
+    page = await context.new_page()
+    problems = []
+    page.on('pageerror', lambda error: problems.append(str(error)))
+    if local:
+        async def metadata(route):
+            build, until = ('9.8', '2099') if 'testing' in route.request.url else ('7', '2001')
+            await route.fulfill(body=f'X-A5OS-Version: 1.2.3+debian14.{build}\n'
+                                     f'Valid-Until: Tue, 13 Jan {until} 19:44:21 GMT\n')
+        await context.route('**/debian/dists/forky-*/InRelease', metadata)
+    await page.goto(host + path)
+    stable, testing = (page.locator(f'[data-suite=forky-{name}]') for name in ('stable', 'testing'))
+    for channel in (stable, testing):
+        suite = await channel.get_attribute('data-suite')
+        await expect(channel.locator('[data-metadata]')).to_have_attribute('href', f'/debian/dists/{suite}/InRelease')
+    await expect(page.locator('a[href="/debian/source/0.19.0-3/NOTICES.txt"]')).to_have_count(1)
+    for file in ('NOTICES.txt', 'SHA256SUMS', 'SHA256SUMS.asc'):
+        await expect(page.locator(f'a[href="/debian/source/0.19.0-3.1/{file}"]')).to_have_count(1)
+    await expect(page.get_by_text('Updating from Build 3?')).to_be_visible()
+    await expect(page.get_by_role('link', name='NVIDIA driver license')).to_have_attribute(
+        'href', '/debian/source/0.19.0-3/nvidia/620.70.10-1/LICENSE.txt')
+    await expect(page.locator('a[href="/source/0.18.0-2.7/README.txt"]')).to_have_count(1)
+    await expect(page.get_by_role('link', name='historical source archive')).to_have_attribute(
+        'href', 'https://downloads.a5os.dev/historical/index.html')
+    if local:
+        await expect(stable.locator('[data-build]')).to_have_text('1.2.3 Build 7')
+        await expect(stable.locator('[data-validity]')).to_have_text('Expired Jan 13, 2001')
+        await expect(testing.locator('[data-build]')).to_have_text('1.2.3 Build 9.8')
+    await expect(testing.locator('[data-validity]')).to_contain_text('Valid until')
+    await expect(page.get_by_role('link', name='a5os.dev', exact=True)).to_have_attribute('href', 'https://a5os.dev/')
+    # Without metadata the page keeps the builds it was published with.
+    await context.route('**/debian/dists/forky-*/InRelease', lambda route: route.abort())
+    await page.reload()
+    for channel in (stable, testing):
+        await expect(channel.locator('[data-build]')).to_have_text('0.19.0 Build 3.1')
+    await expect(stable.locator('[data-validity]')).to_be_empty()
+    assert not problems, problems
+    await context.close()
+
+
+async def archive_layout(browser, base, name, scheme):
+    host, path = archive_url(base)
+    width, height = SIZES[name]
+    page = await open_page(browser, host, width, height, scheme, path)
+    if SHOTS:
+        await page.screenshot(path=SHOTS / f'archive-{name}-{scheme}.png', full_page=True)
+    overflow = await page.evaluate('document.documentElement.scrollWidth - innerWidth')
+    assert overflow <= 0, f'archive {name} scrolls sideways by {overflow}px'
+    await finish(page)
+
+
+async def wording(browser, base):
+    for path in ('/', '/404.html', '/apt/'):
+        page = await open_page(browser, base, path=path) if path != '/apt/' else \
+            await open_page(browser, archive_url(base)[0], path=archive_url(base)[1])
+        source = await page.content() + await page.evaluate(
+            "Promise.all([...document.querySelectorAll('link[rel=stylesheet]')]"
+            '.map((l) => fetch(l.href).then((r) => r.text()))).then((all) => all.join())')
+        await expect(page.locator('a[href*="/releases"], a[href*="/blob/v0."], a[href*="downloads.a5os.dev"]:not([href="https://downloads.a5os.dev/historical/index.html"])')).to_have_count(0)
+        assert 'ubuntu' not in source.lower(), f'{path} mentions Ubuntu'
+        await page.context.close()
+
+
+async def layout(browser, base, name, scheme):
+    width, height = SIZES[name]
+    page = await open_page(browser, base, width, height, scheme, has_touch=name in ('phone', 'tablet'),
+                           is_mobile=name in ('phone', 'tablet'))
+    for section in SECTIONS:
+        await page.evaluate("id => document.getElementById(id).scrollIntoView({behavior: 'instant'})", section)
+        await page.wait_for_timeout(150)
+        await until(page, 
+            "[...document.images].filter((i) => i.checkVisibility() && i.getBoundingClientRect().top < innerHeight"
+            ' && i.getBoundingClientRect().bottom > 0).every((i) => i.complete && i.naturalWidth)')
+        if SHOTS:
+            await page.screenshot(path=SHOTS / f'{name}-{scheme}-{section}.png')
+    if SHOTS:
+        await page.screenshot(path=SHOTS / f'{name}-{scheme}-full.png', full_page=True)
+    overflow = await page.evaluate('document.documentElement.scrollWidth - innerWidth')
+    assert overflow <= 0, f'{name} scrolls sideways by {overflow}px'
+    await finish(page)
+
+
+async def narrow(browser, base):
+    page = await open_page(browser, base, 320, 640)
+    overflow = await page.evaluate('document.documentElement.scrollWidth - innerWidth')
+    assert overflow <= 0, f'320px scrolls sideways by {overflow}px'
+    await finish(page)
+
+
+async def main():
+    base = os.environ.get('SITE_URL', '').rstrip('/')
+    assert base or (DIST / 'index.html').exists(), 'Run pnpm build first'
+    if SHOTS:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+    handler = functools.partial(Quiet, directory=DIST)
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = base or f'http://127.0.0.1:{server.server_port}'
+    checks = {
+        'navigation': navigation, 'theme': theme, 'shortcuts': shortcuts, 'screenshots': screenshots,
+        'copying': copying,
+        'without scripts': without_scripts, 'missing page': missing, 'narrow': narrow,
+        'archive': archive, 'wording': wording,
+    }
+    for name in SIZES:
+        for scheme in ('light', 'dark'):
+            checks[f'{name} {scheme}'] = functools.partial(layout, name=name, scheme=scheme)
+    for name in ('phone', 'laptop'):
+        for scheme in ('light', 'dark'):
+            checks[f'archive {name} {scheme}'] = functools.partial(archive_layout, name=name, scheme=scheme)
+    async with async_playwright() as playwright:
+        browser = await playwright.chromium.launch(chromium_sandbox=True)
+        slots = asyncio.Semaphore(5)
+
+        async def run(check):
+            async with slots:
+                await asyncio.wait_for(check(browser, base), 40)
+
+        results = await asyncio.gather(*(run(c) for c in checks.values()), return_exceptions=True)
+        await browser.close()
+    server.shutdown()
+    failed = False
+    for name, result in zip(checks, results):
+        failed |= result is not None
+        print(f"{'ok  ' if result is None else 'FAIL'} {name}", *([repr(result)[:300]] if result else []))
+    sys.exit(failed)
+
+
+asyncio.run(main())

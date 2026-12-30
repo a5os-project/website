@@ -1,0 +1,34 @@
+---
+import { links } from '../data/site';
+import Mark from './Mark.astro';
+
+const items = [
+  ['Source code and licenses', links.archive + '#source'],
+  ['Update archive', links.archive],
+  ['Development', links.development],
+  ['Website source', links.website],
+  ['Report a bug', links.issues],
+  ['Report a security issue', links.security],
+];
+---
+
+<footer class="footer">
+  <div class="wrap">
+    <Mark />
+    <ul>
+      {items.map(([label, href]) => (
+        <li>
+          <a href={href}>{label}</a>
+        </li>
+      ))}
+    </ul>
+    <p>
+      A5OS’s own code is under the <a href={links.license}>MIT license</a>. The software it includes
+      keeps its own licenses, listed with the <a href={`${links.archive}#source`}>source code</a>.
+      GNOME is a trademark of the GNOME Foundation. A5OS is an independent project.
+    </p>
+    <button type="button" class="number-toggle" data-number-toggle aria-pressed="true" hidden>
+      Number key shortcuts: <span data-number-state>on</span>
+    </button>
+  </div>
+</footer>

@@ -1,0 +1,52 @@
+---
+import { links } from '../data/site';
+import CopyCode from './CopyCode.astro';
+---
+
+<section id="install" class="section" aria-labelledby="install-title">
+  <div class="wrap">
+    <div class="intro">
+      <h2 id="install-title">Installing A5OS 0.19</h2>
+      <p>
+        The Debian 14 image is still in testing. There’s no public ISO yet. Signed updates are
+        available for computers already running A5OS 0.19.
+      </p>
+    </div>
+    <div class="install">
+      <ol class="steps">
+        <li>
+          <h3>Check your build</h3>
+          <p>Open Settings → About or run this command in a terminal.</p>
+          <CopyCode code="dpkg-query -W a5os-desktop" label="Command to check your build" />
+        </li>
+        <li>
+          <h3>Update an existing 0.19 installation</h3>
+          <p>
+            Open Settings → Updates and choose <strong>Check for Updates</strong>. If you’re on
+            Build 3, review the addition of GNOME Calendar and restart. Right-click the clock in the
+            new top bar to open Calendar.
+          </p>
+          <div class="actions">
+            <a class="button primary" href={links.archive}>
+              View signed updates
+            </a>
+          </div>
+        </li>
+      </ol>
+      <aside class="changes" aria-labelledby="changes-title">
+        <h3 id="changes-title">Moving from an earlier version</h3>
+        <p>
+          A5OS 0.18 no longer receives updates. Moving to 0.19 requires a fresh installation. Keep
+          your current package sources unchanged.
+        </p>
+        <p>
+          Back up your files and check that you can restore them before installing. We’ll link the
+          new image and its verification instructions here when it’s ready.
+        </p>
+        <p class="inline-links">
+          <a href={links.archive + '#source'}>Source code and licenses</a>
+        </p>
+      </aside>
+    </div>
+  </div>
+</section>

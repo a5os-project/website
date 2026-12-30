@@ -1,0 +1,45 @@
+---
+import { Picture } from 'astro:assets';
+import beacon from '../assets/wallpapers/horizon-beacon-dusk.jpg';
+import { commands } from '../data/agents';
+import { links } from '../data/site';
+---
+
+<section id="agents" class="agents" aria-labelledby="agents-title">
+  <div class="agents-art">
+    <Picture
+      src={beacon}
+      alt=""
+      formats={['avif', 'webp']}
+      widths={[960, 1440, 1920, 2880]}
+      sizes="max(100vw, 80rem)"
+      quality={60}
+    />
+  </div>
+  <div class="wrap">
+    <div class="intro">
+      <h2 id="agents-title">Give a coding agent its own desktop</h2>
+      <p>
+        Let it build and test in a separate workspace while you keep using yours. These tools come
+        with every installation.
+      </p>
+    </div>
+    <div class="terminal">
+      <dl>
+        {commands.map(({ command, text }) => (
+          <div>
+            <dt>
+              <code>{command}</code>
+            </dt>
+            <dd>{text}</dd>
+          </div>
+        ))}
+      </dl>
+      <p>
+        The tools run as your user, so an agent can still reach your files. They open no network
+        listener and send no telemetry. To connect a client, add <code>agent-mcp</code> as an MCP
+        server. <a href={links.agents}>Read the workspace guide</a>
+      </p>
+    </div>
+  </div>
+</section>

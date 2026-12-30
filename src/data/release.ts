@@ -1,0 +1,1 @@
+export const fingerprint = '70008C67B20C96DF473143043A516ABD59B839C7';

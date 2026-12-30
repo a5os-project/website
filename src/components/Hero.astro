@@ -1,0 +1,31 @@
+---
+import day from '../assets/wallpapers/horizon-day.jpg';
+import dusk from '../assets/wallpapers/horizon-dusk.jpg';
+import { links } from '../data/site';
+import Wallpaper from './Wallpaper.astro';
+---
+
+<section id="home" class="hero" aria-labelledby="home-title">
+  <div class="hero-art">
+    <Wallpaper day={day} dusk={dusk} />
+  </div>
+  <div class="wrap hero-text">
+    <h1 id="home-title">A keyboard-first GNOME desktop</h1>
+    <p>
+      Press <kbd>Super</kbd> to find an app or file. A5OS is a complete operating system with its
+      own launcher, dock, <span class="nowrap">sign-in</span> screen and native apps.
+    </p>
+    <p class="hero-note">A5OS is moving to Debian 14. The new ISO is still in testing.</p>
+    <div class="actions">
+      <a class="button primary" href="#install">
+        Installation status
+      </a>
+      <a class="button" href={links.repo}>
+        View the source
+      </a>
+    </div>
+  </div>
+  <p class="hero-hint" data-number-hint hidden>
+    This page has five workspaces. Press <kbd>1</kbd> to <kbd>5</kbd> to switch.
+  </p>
+</section>

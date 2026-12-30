@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Build the site and publish it to https://a5os.dev.
+#
+#   scripts/deploy            build, upload and switch to the new version
+#   scripts/deploy rollback   return to the previous version
+set -euo pipefail
+cd "$(dirname "$0")/.."
+host=${A5OS_WEBSITE_HOST:-a5os-fsn1}
+base=/srv/a5os-website
+remote() { ssh -a -o BatchMode=yes "$host" "$@"; }
+
+if [[ ${1:-} == rollback ]]; then
+  remote "set -e; cd $base
+    now=\$(basename \"\$(readlink current)\")
+    old=\$(ls releases | sort | awk -v now=\"\$now\" '\$0 < now' | tail -1)
+    [ -n \"\$old\" ] || { echo 'No earlier version to return to'; exit 1; }
+    ln -sfn \"releases/\$old\" next && mv -T next current && echo \"Now serving \$old\""
+  exit
+fi
+
+pnpm build
+[[ -s dist/index.html && -s dist/404.html ]]
+release=$(date -u +%Y%m%dT%H%M%SZ)
+remote "mkdir -p $base/releases"
+rsync -rt --chmod=D755,F644 -e 'ssh -a -o BatchMode=yes' dist/ "$host:$base/releases/$release/"
+# Switch in one step, then keep the five newest versions.
+remote "set -e; cd $base
+  test -s releases/$release/index.html
+  ln -sfn releases/$release next && mv -T next current
+  ls releases | sort | head -n -5 | while read -r old; do rm -r -- \"releases/\$old\"; done"
+echo "Published $release"

@@ -1,0 +1,53 @@
+---
+import { links, workspaces } from '../data/site';
+import Mark from './Mark.astro';
+
+interface Props {
+  subsite?: boolean;
+}
+const { subsite = false } = Astro.props;
+const home = subsite ? 'https://a5os.dev/' : '/#home';
+---
+
+<header class="bar">
+  <a class="bar-mark" href={home} aria-label="A5OS home">
+    <Mark />
+  </a>
+  {subsite ? (
+    <a class="bar-button" href={home}>
+      a5os.dev
+    </a>
+  ) : (
+    <nav aria-label="Sections">
+      <ol>
+        {workspaces.map(({ id, label }, index) => (
+          <li>
+            <a href={`/#${id}`} data-workspace={id}>
+              <span class="bar-number">{index + 1}</span>
+              <span class="bar-label">{label}</span>
+            </a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  )}
+  <div class="bar-end">
+    <button type="button" class="bar-button" data-theme-toggle hidden>
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <circle
+          cx="8"
+          cy="8"
+          r="5.25"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+        ></circle>
+        <path d="M8 2.75a5.25 5.25 0 0 1 0 10.5z" fill="currentColor"></path>
+      </svg>
+      <span data-theme-label>Dusk</span>
+    </button>
+    <a class="bar-button bar-source" href={links.repo}>
+      GitHub
+    </a>
+  </div>
+</header>
