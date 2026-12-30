@@ -567,7 +567,7 @@ async def archive(browser, base):
     page.on('pageerror', lambda error: problems.append(str(error)))
     if local:
         async def metadata(route):
-            build, until = ('9.8', '2099') if 'testing' in route.request.url else ('7', '2001')
+            build, until = ('9.8.2', '2099') if 'testing' in route.request.url else ('7', '2001')
             await route.fulfill(body=f'X-A5OS-Version: 1.2.3+debian14.{build}\n'
                                      f'Valid-Until: Tue, 13 Jan {until} 19:44:21 GMT\n')
         await context.route('**/debian/dists/forky-*/InRelease', metadata)
@@ -577,8 +577,9 @@ async def archive(browser, base):
         suite = await channel.get_attribute('data-suite')
         await expect(channel.locator('[data-metadata]')).to_have_attribute('href', f'/debian/dists/{suite}/InRelease')
     await expect(page.locator('a[href="/debian/source/0.19.0-3/NOTICES.txt"]')).to_have_count(1)
-    for file in ('NOTICES.txt', 'SHA256SUMS', 'SHA256SUMS.asc'):
-        await expect(page.locator(f'a[href="/debian/source/0.19.0-3.1/{file}"]')).to_have_count(1)
+    for build in ('3.1', '3.5', '3.5.1', '3.5.2'):
+        for file in ('NOTICES.txt', 'SHA256SUMS', 'SHA256SUMS.asc'):
+            await expect(page.locator(f'a[href="/debian/source/0.19.0-{build}/{file}"]')).to_have_count(1)
     await expect(page.get_by_text('Updating from Build 3?')).to_be_visible()
     await expect(page.get_by_role('link', name='installer preview')).to_have_attribute('href', 'https://a5os.dev/#install')
     await expect(page.get_by_role('link', name='NVIDIA driver license')).to_have_attribute(
@@ -589,14 +590,14 @@ async def archive(browser, base):
     if local:
         await expect(stable.locator('[data-build]')).to_have_text('1.2.3 Build 7')
         await expect(stable.locator('[data-validity]')).to_have_text('Expired Jan 13, 2001')
-        await expect(testing.locator('[data-build]')).to_have_text('1.2.3 Build 9.8')
+        await expect(testing.locator('[data-build]')).to_have_text('1.2.3 Build 9.8.2')
     await expect(testing.locator('[data-validity]')).to_contain_text('Valid until')
     await expect(page.get_by_role('link', name='a5os.dev', exact=True)).to_have_attribute('href', 'https://a5os.dev/')
     # Without metadata the page keeps the builds it was published with.
     await context.route('**/debian/dists/forky-*/InRelease', lambda route: route.abort())
     await page.reload()
-    for channel in (stable, testing):
-        await expect(channel.locator('[data-build]')).to_have_text('0.19.0 Build 3.1')
+    await expect(stable.locator('[data-build]')).to_have_text('0.19.0 Build 3.1')
+    await expect(testing.locator('[data-build]')).to_have_text('0.19.0 Build 3.5.2')
     await expect(stable.locator('[data-validity]')).to_be_empty()
     assert not problems, problems
     await context.close()

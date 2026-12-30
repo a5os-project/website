@@ -9,7 +9,7 @@ export const channels = [
   {
     name: 'Testing',
     suite: 'forky-testing',
-    build: '0.19.0 Build 3.1',
+    build: '0.19.0 Build 3.5.2',
     text: 'For trying upcoming builds in a virtual machine.',
   },
 ];
@@ -17,6 +17,24 @@ export const channels = [
 // Keep every version whose packages or media were distributed. These links are
 // how we provide the corresponding source.
 export const sources = [
+  {
+    name: '0.19.0 Build 3.5.2',
+    path: '0.19.0-3.5.2',
+    base: '/debian/source',
+    inventory: 'NOTICES.txt',
+  },
+  {
+    name: '0.19.0 Build 3.5.1',
+    path: '0.19.0-3.5.1',
+    base: '/debian/source',
+    inventory: 'NOTICES.txt',
+  },
+  {
+    name: '0.19.0 Build 3.5',
+    path: '0.19.0-3.5',
+    base: '/debian/source',
+    inventory: 'NOTICES.txt',
+  },
   {
     name: '0.19.0 Build 3.1',
     path: '0.19.0-3.1',
