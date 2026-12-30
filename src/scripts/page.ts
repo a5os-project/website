@@ -76,15 +76,51 @@ const watcher = new IntersectionObserver(
 );
 for (const section of sections) watcher.observe(section);
 
-// Keep a full workspace in view on resize. Leave partial scrolls alone.
+// A wheel notch can be too short to reach the next native snap point.
 if (sections.length) {
-  let aligned: HTMLElement | undefined;
-  addEventListener('scrollend', () => {
-    aligned = sections.find(
-      (section) => Math.abs(section.getBoundingClientRect().bottom - innerHeight) <= 1,
-    );
-  });
-  addEventListener('resize', () => aligned?.scrollIntoView({ behavior: 'instant' }));
+  const stops = [...sections, one('footer')!];
+  let lastWheel = 0;
+  let distance = 0;
+  let moved = false;
+  addEventListener(
+    'wheel',
+    (event) => {
+      if (event.defaultPrevented || viewer?.open) return;
+      if (event.ctrlKey || event.shiftKey || event.metaKey || event.altKey) return;
+      if (Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+
+      // Treat the momentum at the end of a trackpad swipe as part of the same gesture.
+      if (event.timeStamp - lastWheel > 180 || distance * event.deltaY < 0) {
+        distance = 0;
+        moved = false;
+      }
+      lastWheel = event.timeStamp;
+      if (moved) {
+        event.preventDefault();
+        return;
+      }
+
+      const index = stops.findIndex(
+        (stop) => Math.abs(stop.getBoundingClientRect().bottom - innerHeight) <= 1,
+      );
+      if (index < 0) return;
+      const stop = stops[index]!;
+      const direction = Math.sign(event.deltaY);
+      const next = stops[index + direction];
+      if (!next || stop.getBoundingClientRect().top < 0) return;
+
+      // Let long workspaces scroll normally until the reader reaches the edge.
+      const remaining = stop.scrollHeight - stop.clientHeight - stop.scrollTop;
+      if (direction > 0 ? remaining > 1 : stop.scrollTop > 1) return;
+
+      event.preventDefault();
+      distance += event.deltaY;
+      if (event.deltaMode === WheelEvent.DOM_DELTA_PIXEL && Math.abs(distance) < 24) return;
+      moved = true;
+      next.scrollIntoView();
+    },
+    { passive: false },
+  );
 }
 
 // Number keys switch workspaces. WCAG 2.1.4 asks for a way to turn

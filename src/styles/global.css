@@ -361,6 +361,10 @@ button:active {
 }
 
 /* Each numbered workspace fills the space below the fixed bar. */
+html:has(.workspace) {
+  scroll-snap-type: y mandatory;
+}
+
 main:has(> .workspace) {
   padding-top: var(--bar);
 }
@@ -371,6 +375,8 @@ main:has(> .workspace) {
   height: calc(100dvh - var(--bar));
   overflow-y: auto;
   align-content: safe center;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
 }
 
 .workspace.section,
@@ -378,19 +384,8 @@ main:has(> .workspace) {
   padding-block: var(--gap);
 }
 
-/* Settle swipes on a workspace without swallowing small mouse wheel movements. */
-@media (pointer: coarse) {
-  html:has(.workspace) {
-    scroll-snap-type: y mandatory;
-  }
-
-  .workspace {
-    scroll-snap-align: start;
-  }
-
-  .footer {
-    scroll-snap-align: end;
-  }
+.footer {
+  scroll-snap-align: end;
 }
 
 /* Keep the artwork behind the entire text, even when it needs to scroll. */

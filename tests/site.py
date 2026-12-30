@@ -119,6 +119,47 @@ async def navigation(browser, base):
     await finish(page)
 
 
+async def scrolling(browser, base):
+    page = await open_page(browser, base, reduced_motion='no-preference')
+    await page.mouse.move(650, 400)
+
+    async def aligned(section):
+        bottom = f"document.getElementById('{section}').getBoundingClientRect().bottom"
+        await until(page, f"Math.abs({bottom} - innerHeight) <= 1")
+        await current(page, section)
+
+    # One notch, a trackpad swipe with momentum, then a large reverse movement.
+    await page.mouse.wheel(0, 100)
+    await aligned('shortcuts')
+    for delta in [8, 12, 16, 48, 80, 60, 35, 18, 9, 4]:
+        await page.mouse.wheel(0, delta)
+    await aligned('apps')
+    await page.mouse.wheel(0, -1800)
+    await aligned('shortcuts')
+
+    await page.emulate_media(reduced_motion='reduce')
+    await page.keyboard.press('5')
+    await aligned('install')
+    await page.mouse.wheel(0, 120)
+    await expect(page.locator('[data-number-toggle]')).to_be_in_viewport(ratio=1)
+    await page.mouse.wheel(0, -120)
+    await aligned('install')
+
+    # Read a long workspace before switching to the next one.
+    await page.set_viewport_size({'width': 390, 'height': 844})
+    await page.keyboard.press('3')
+    await aligned('apps')
+    await page.mouse.move(180, 400)
+    await page.mouse.wheel(0, 120)
+    await until(page, "document.getElementById('apps').scrollTop > 0")
+    await aligned('apps')
+    await page.keyboard.press('End')
+    await expect(page.locator('#apps .after')).to_be_in_viewport(ratio=1)
+    await page.mouse.wheel(0, 100)
+    await aligned('agents')
+    await finish(page)
+
+
 async def theme(browser, base):
     page = await open_page(browser, base, scheme='light')
     background = 'getComputedStyle(document.body).backgroundColor'
@@ -404,7 +445,8 @@ async def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = base or f'http://127.0.0.1:{server.server_port}'
     checks = {
-        'navigation': navigation, 'theme': theme, 'shortcuts': shortcuts, 'screenshots': screenshots,
+        'navigation': navigation, 'scrolling': scrolling, 'theme': theme,
+        'shortcuts': shortcuts, 'screenshots': screenshots,
         'compact shortcuts': compact_shortcuts, 'copying': copying,
         'without scripts': without_scripts, 'missing page': missing, 'narrow': narrow,
         'archive': archive, 'wording': wording,
