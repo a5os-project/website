@@ -76,6 +76,17 @@ const watcher = new IntersectionObserver(
 );
 for (const section of sections) watcher.observe(section);
 
+// Keep a full workspace in view on resize. Leave partial scrolls alone.
+if (sections.length) {
+  let aligned: HTMLElement | undefined;
+  addEventListener('scrollend', () => {
+    aligned = sections.find(
+      (section) => Math.abs(section.getBoundingClientRect().bottom - innerHeight) <= 1,
+    );
+  });
+  addEventListener('resize', () => aligned?.scrollIntoView({ behavior: 'instant' }));
+}
+
 // Number keys switch workspaces. WCAG 2.1.4 asks for a way to turn
 // single-key shortcuts off, which lives in the footer.
 const numberToggle = one<HTMLButtonElement>('[data-number-toggle]');
@@ -105,33 +116,48 @@ addEventListener('keydown', (event) => {
 
 // Shortcut explorer
 for (const root of all('[data-tabs]')) {
-  const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('[role=tab]'));
-  const panels = buttons.map((button) =>
-    document.getElementById(button.getAttribute('aria-controls')!)!,
-  );
+  const list = root.querySelector<HTMLElement>('[role=tablist]')!;
+  const buttons = Array.from(list.querySelectorAll<HTMLButtonElement>('[role=tab]'));
+  const panels = buttons.map((button) => {
+    const panel = document.getElementById(button.getAttribute('aria-controls')!)!;
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', button.id);
+    return panel;
+  });
+  const vertical = matchMedia('(min-width: 64rem)');
+  const reveal = (button: HTMLElement) => {
+    if (!vertical.matches) {
+      list.scrollTo({ left: button.offsetLeft + (button.offsetWidth - list.clientWidth) / 2 });
+    }
+  };
+  const orient = () => {
+    list.setAttribute('aria-orientation', vertical.matches ? 'vertical' : 'horizontal');
+    reveal(buttons.find((button) => button.tabIndex === 0)!);
+  };
+  orient();
+  vertical.addEventListener('change', orient);
   const select = (index: number) => {
     buttons.forEach((button, i) => {
       button.setAttribute('aria-selected', String(i === index));
       button.tabIndex = i === index ? 0 : -1;
       panels[i]!.toggleAttribute('data-active', i === index);
     });
+    reveal(buttons[index]!);
   };
   buttons.forEach((button, index) => {
     button.addEventListener('click', () => select(index));
     button.addEventListener('keydown', (event) => {
       const last = buttons.length - 1;
       const target = {
-        ArrowDown: index === last ? 0 : index + 1,
-        ArrowRight: index === last ? 0 : index + 1,
-        ArrowUp: index === 0 ? last : index - 1,
-        ArrowLeft: index === 0 ? last : index - 1,
+        [vertical.matches ? 'ArrowDown' : 'ArrowRight']: index === last ? 0 : index + 1,
+        [vertical.matches ? 'ArrowUp' : 'ArrowLeft']: index === 0 ? last : index - 1,
         Home: 0,
         End: last,
       }[event.key];
       if (target === undefined) return;
       event.preventDefault();
       select(target);
-      buttons[target]!.focus();
+      buttons[target]!.focus({ preventScroll: !vertical.matches });
     });
   });
   // Hidden panels defer their images. Fetch them once the section is close.
@@ -145,8 +171,8 @@ for (const root of all('[data-tabs]')) {
   ).observe(root);
 }
 
-// App screenshots still link to the full image without scripting.
-const viewer = one<HTMLDialogElement>('.app-viewer');
+// Screenshots still link to the full image without scripting.
+const viewer = one<HTMLDialogElement>('.screenshot-viewer');
 if (viewer?.showModal) {
   const title = viewer.querySelector('#viewer-title')!;
   const frame = viewer.querySelector<HTMLElement>('.viewer-image')!;
@@ -180,12 +206,12 @@ if (viewer?.showModal) {
   viewer.addEventListener('click', (event) => {
     if (event.target === viewer) viewer.close();
   });
-  for (const link of all<HTMLAnchorElement>('.app-shot')) {
+  for (const link of all<HTMLAnchorElement>('[data-screenshot]')) {
     link.setAttribute('aria-haspopup', 'dialog');
     link.addEventListener('click', (event) => {
       if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      title.textContent = link.dataset.app!;
+      title.textContent = link.dataset.screenshot!;
       image.alt = link.querySelector('img')!.alt;
       image.src = link.href;
       viewer.showModal();

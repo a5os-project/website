@@ -109,6 +109,13 @@ async def navigation(browser, base):
     await expect(page.locator('[data-number-hint]')).to_be_hidden()
     await page.locator('.bar [data-workspace=install]').click()
     await current(page, 'install')
+    await page.set_viewport_size({'width': 1280, 'height': 720})
+    await expect(page.locator('#install')).to_be_in_viewport(ratio=1)
+    await page.set_viewport_size({'width': 390, 'height': 844})
+    await expect(page.locator('#install')).to_be_in_viewport(ratio=1)
+    await page.keyboard.press('End')
+    await expect(page.locator('#install .inline-links a')).to_be_in_viewport(ratio=1)
+    await expect(page.locator('#install')).to_be_in_viewport(ratio=1)
     await finish(page)
 
 
@@ -129,7 +136,10 @@ async def theme(browser, base):
 
 
 async def shortcuts(browser, base):
-    page = await open_page(browser, base)
+    page = await open_page(browser, base, 1280, 720)
+    await page.locator('.bar [data-workspace=shortcuts]').click()
+    await current(page, 'shortcuts')
+    await expect(page.get_by_role('tablist')).to_have_attribute('aria-orientation', 'vertical')
     tabs = page.get_by_role('tab')
     panel = page.get_by_role('tabpanel')
     await expect(panel).to_have_count(1)
@@ -140,9 +150,10 @@ async def shortcuts(browser, base):
         await expect(tabs.nth(index)).to_have_attribute('aria-selected', 'true')
         await expect(panel).to_have_count(1)
         await expect(panel).to_have_id(await tabs.nth(index).get_attribute('aria-controls'))
-        await until(page, 
+        await until(page,
             "[...document.querySelectorAll('[role=tabpanel][data-active] img')]"
             '.every((image) => image.complete && image.naturalWidth)')
+        assert await panel.locator('p').evaluate('p => p.getBoundingClientRect().bottom <= innerHeight')
     await page.keyboard.press('ArrowDown')
     await expect(tabs.first).to_be_focused()
     await tabs.nth(3).click()
@@ -164,9 +175,35 @@ async def shortcuts(browser, base):
     await finish(page)
 
 
+async def compact_shortcuts(browser, base):
+    page = await open_page(browser, base, 390, 844, has_touch=True, is_mobile=True)
+    await page.locator('.bar [data-workspace=shortcuts]').tap()
+    strip = page.get_by_role('tablist')
+    await expect(strip).to_have_attribute('aria-orientation', 'horizontal')
+    tabs = page.get_by_role('tab')
+    await tabs.nth(1).tap()
+    await expect(tabs.nth(1).locator('kbd')).to_have_text(['Super', 'Alt', '↑'])
+    await expect(tabs.nth(1)).to_be_in_viewport(ratio=1)
+    await page.keyboard.press('ArrowRight')
+    await expect(tabs.nth(2)).to_be_focused()
+    await expect(tabs.nth(2)).to_be_in_viewport(ratio=1)
+    await page.keyboard.press('Tab')
+    preview = page.get_by_role('link', name='Enlarge Window switcher screenshot')
+    await expect(preview).to_be_focused()
+    await page.keyboard.press('Enter')
+    dialog = page.get_by_role('dialog', name='Window switcher')
+    await dialog.locator('img').evaluate('img => img.decode()')
+    await page.keyboard.press('Escape')
+    await expect(preview).to_be_focused()
+    await page.set_viewport_size({'width': 1280, 'height': 720})
+    await expect(strip).to_have_attribute('aria-orientation', 'vertical')
+    await expect(tabs.nth(2)).to_have_attribute('aria-selected', 'true')
+    await finish(page)
+
+
 async def screenshots(browser, base):
     page = await open_page(browser, base, path='/#apps')
-    links = page.locator('.app-shot')
+    links = page.locator('#apps [data-screenshot]')
     dialog = page.get_by_role('dialog')
     await expect(links).to_have_count(8)
     await links.first.focus()
@@ -190,7 +227,7 @@ async def screenshots(browser, base):
     await finish(page)
 
     page = await open_page(browser, base, 390, 844, scheme='light', has_touch=True, is_mobile=True)
-    await page.locator('.app-shot').first.tap()
+    await page.locator('#apps [data-screenshot]').first.tap()
     dialog = page.get_by_role('dialog')
     image = dialog.locator('img')
     await dialog.get_by_role('button', name='Actual size').tap()
@@ -227,10 +264,13 @@ async def copying(browser, base):
 
 async def without_scripts(browser, base):
     page = await open_page(browser, base, java_script_enabled=False)
-    await expect(page.get_by_role('tabpanel')).to_have_count(7)
+    await expect(page.get_by_role('tablist')).to_be_hidden()
+    await expect(page.locator('.shortcut h3 .keys:visible')).to_have_count(7)
+    await expect(page.locator('.shortcut a:visible')).to_have_count(7)
+    await expect(page.locator('.shortcut p:visible')).to_have_count(7)
     await expect(page.locator('[data-theme-toggle]')).to_be_hidden()
     await expect(page.locator('[data-copy]').first).to_be_hidden()
-    await page.locator('.app-shot').first.click()
+    await page.locator('#apps [data-screenshot]').first.click()
     await expect(page.locator('img')).to_have_count(1)
     assert await page.locator('img').evaluate('img => img.naturalWidth > 0')
     await finish(page)
@@ -321,10 +361,22 @@ async def layout(browser, base, name, scheme):
     page = await open_page(browser, base, width, height, scheme, has_touch=name in ('phone', 'tablet'),
                            is_mobile=name in ('phone', 'tablet'))
     for section in SECTIONS:
-        await page.evaluate("id => document.getElementById(id).scrollIntoView({behavior: 'instant'})", section)
+        workspace = page.locator(f'#{section}')
+        await workspace.evaluate("el => el.scrollIntoView({behavior: 'instant'})")
         await page.wait_for_timeout(150)
-        await until(page, 
-            "[...document.images].filter((i) => i.checkVisibility() && i.getBoundingClientRect().top < innerHeight"
+        await current(page, section)
+        top, bottom, bar, overflow = await workspace.evaluate("""el => {
+            const { top, bottom } = el.getBoundingClientRect();
+            const bar = document.querySelector('.bar').getBoundingClientRect().bottom;
+            return [top, bottom, bar, el.scrollWidth - el.clientWidth];
+        }""")
+        assert abs(top - bar) <= 1 and abs(bottom - height) <= 1, (name, section, top, bottom)
+        assert overflow <= 0, f'{name} {section} scrolls sideways by {overflow}px'
+        if name in ('small', 'laptop', 'wide'):
+            assert await workspace.evaluate('el => el.scrollHeight <= el.clientHeight + 1'), (name, section)
+        await until(page,
+            f"[...document.querySelectorAll('#{section} img')]"
+            '.filter((i) => i.checkVisibility() && i.getBoundingClientRect().top < innerHeight'
             ' && i.getBoundingClientRect().bottom > 0).every((i) => i.complete && i.naturalWidth)')
         if SHOTS:
             await page.screenshot(path=SHOTS / f'{name}-{scheme}-{section}.png')
@@ -353,7 +405,7 @@ async def main():
     base = base or f'http://127.0.0.1:{server.server_port}'
     checks = {
         'navigation': navigation, 'theme': theme, 'shortcuts': shortcuts, 'screenshots': screenshots,
-        'copying': copying,
+        'compact shortcuts': compact_shortcuts, 'copying': copying,
         'without scripts': without_scripts, 'missing page': missing, 'narrow': narrow,
         'archive': archive, 'wording': wording,
     }
@@ -364,7 +416,8 @@ async def main():
         for scheme in ('light', 'dark'):
             checks[f'archive {name} {scheme}'] = functools.partial(archive_layout, name=name, scheme=scheme)
     async with async_playwright() as playwright:
-        browser = await playwright.chromium.launch(chromium_sandbox=True)
+        browser = await playwright.chromium.launch(
+            chromium_sandbox=True, executable_path=os.environ.get('A5OS_CHROMIUM'))
         slots = asyncio.Semaphore(5)
 
         async def run(check):

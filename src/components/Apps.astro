@@ -1,6 +1,7 @@
 ---
 import { Picture } from 'astro:assets';
 import type { ImageMetadata } from 'astro';
+import Screenshot from './Screenshot.astro';
 import { apps, rows } from '../data/apps';
 
 const captures = import.meta.glob<{ default: ImageMetadata }>('../assets/apps/*.png', {
@@ -18,7 +19,7 @@ let next = 0;
 const grid = rows.map((count) => windows.slice(next, (next += count)));
 ---
 
-<section id="apps" class="section tinted" aria-labelledby="apps-title">
+<section id="apps" class="workspace section tinted" aria-labelledby="apps-title" tabindex="-1">
   <div class="wrap">
     <div class="intro">
       <h2 id="apps-title">The everyday apps are built in</h2>
@@ -32,32 +33,16 @@ const grid = rows.map((count) => windows.slice(next, (next += count)));
         <ul class="window-row">
           {row.map((app) => (
             <li style={`--ratio: ${(app.src.width / app.src.height).toFixed(4)}`}>
-              <a
-                class="app-shot"
-                href={app.src.src}
-                data-app={app.name}
-                aria-label={`Enlarge ${app.name} screenshot`}
-              >
+              <Screenshot href={app.src.src} title={app.name}>
                 <Picture
                   src={app.src}
                   alt={app.alt}
                   formats={['avif', 'webp']}
                   widths={[480, 720, app.src.width]}
-                  sizes={`(min-width: 48rem) ${row.length === 2 ? 40 : 28}rem, 92vw`}
+                  sizes="(min-width: 48rem) 22rem, 92vw"
                   quality={82}
                 />
-                <svg
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                  stroke-linecap="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="8.5" cy="8.5" r="6" />
-                  <path d="M13 13l4.5 4.5M6 8.5h5M8.5 6v5" />
-                </svg>
-              </a>
+              </Screenshot>
               <h3>
                 <img src={app.iconUrl} alt="" width="24" height="24" loading="lazy" />
                 {app.name}
@@ -68,26 +53,6 @@ const grid = rows.map((count) => windows.slice(next, (next += count)));
         </ul>
       ))}
     </div>
-    <dialog class="app-viewer" aria-labelledby="viewer-title">
-      <div class="viewer-bar">
-        <h3 id="viewer-title"></h3>
-        <button type="button" data-size>
-          Actual size
-        </button>
-        <button type="button" data-close aria-label="Close screenshot" autofocus>
-          <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-            <path
-              d="M5 5l10 10M15 5L5 15"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-            />
-          </svg>
-        </button>
-      </div>
-      <div class="viewer-image"></div>
-    </dialog>
     <p class="after">
       You also get Calculator, the Ghostty terminal, Chromium and Flow for torrents. Find more in
       Software, which installs from Flathub.

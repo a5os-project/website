@@ -66,4 +66,4 @@ export const apps = [
 ];
 
 /** Windows per row on wide screens. */
-export const rows = [2, 3, 3];
+export const rows = [4, 4];
