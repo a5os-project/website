@@ -577,7 +577,7 @@ async def archive(browser, base):
         suite = await channel.get_attribute('data-suite')
         await expect(channel.locator('[data-metadata]')).to_have_attribute('href', f'/debian/dists/{suite}/InRelease')
     await expect(page.locator('a[href="/debian/source/0.19.0-3/NOTICES.txt"]')).to_have_count(1)
-    for build in ('3.1', '3.5', '3.5.1', '3.5.2'):
+    for build in ('3.1', '3.5', '3.5.1', '3.5.2', '3.6'):
         for file in ('NOTICES.txt', 'SHA256SUMS', 'SHA256SUMS.asc'):
             await expect(page.locator(f'a[href="/debian/source/0.19.0-{build}/{file}"]')).to_have_count(1)
     await expect(page.get_by_text('Updating from Build 3?')).to_be_visible()
@@ -597,7 +597,7 @@ async def archive(browser, base):
     await context.route('**/debian/dists/forky-*/InRelease', lambda route: route.abort())
     await page.reload()
     await expect(stable.locator('[data-build]')).to_have_text('0.19.0 Build 3.1')
-    await expect(testing.locator('[data-build]')).to_have_text('0.19.0 Build 3.5.2')
+    await expect(testing.locator('[data-build]')).to_have_text('0.19.0 Build 3.6')
     await expect(stable.locator('[data-validity]')).to_be_empty()
     assert not problems, problems
     await context.close()
